@@ -1,0 +1,6 @@
+conda install conda-forge::discord.py
+
+
+
+.env bot 설정 필요
+서버 id 필요
