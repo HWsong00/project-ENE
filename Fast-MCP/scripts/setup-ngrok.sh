@@ -26,7 +26,7 @@ fi
 
 # authtoken 설정
 echo "🔑 ngrok authtoken 설정 중..."
-ngrok config add-authtoken {YOUR TOKEN}
+ngrok config add-authtoken {YOUR_NGROK_AUTHTOKEN_HERE}
 
 if [ $? -eq 0 ]; then
     echo "✅ authtoken 설정 완료"
