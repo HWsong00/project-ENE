@@ -18,7 +18,7 @@ class WikipediaSearchInput(BaseModel):
 class WikipediaSearchTool(BaseTool):
     """Wikipedia에서 정보를 검색하는 도구"""
     name: str = "wikipedia_search"
-    description: str = "Use this tool to search for factual information, history, definitions, or general knowledge on Wikipedia."
+    description: str = "위키백과에서 사실 정보, 역사, 정의 또는 일반 지식을 검색할 때 사용합니다."
     args_schema: Type[BaseModel] = WikipediaSearchInput
 
     def _run(self, query: str) -> str:

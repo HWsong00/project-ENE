@@ -1,8 +1,9 @@
 import os
+import sys
 import asyncio
 import json
 from datetime import datetime
-from typing import Annotated, TypedDict, Literal, Any, Optional
+from typing import Annotated, TypedDict, Literal, Any, Optional, List
 
 from dotenv import load_dotenv
 
@@ -10,7 +11,8 @@ from dotenv import load_dotenv
 from langchain_naver import ChatClovaX
 from langchain_core.utils.function_calling import convert_to_openai_tool 
 
-from langchain_core.messages import HumanMessage, SystemMessage, BaseMessage, ToolMessage, AIMessage
+from langchain_core.messages import HumanMessage, SystemMessage, BaseMessage, ToolMessage, AIMessage, RemoveMessage
+from langchain_core.tools import tool
 from langchain_core.runnables import RunnableConfig
 
 from langgraph.graph import StateGraph, START, END
@@ -23,6 +25,18 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 # [NEW] Persona Logic
 from persona_logic import PersonaManager
 
+# [NEW] Import Executors from root
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+try:
+    from langchain_rag_executor import LangChainRAGExecutor
+    from sliding_window_executor import SlidingWindowExecutor
+    from summary_executor import SummarizationExecutor
+except ImportError:
+    print("Warning: Executors not found. Advanced memory features will be disabled.")
+    LangChainRAGExecutor = None
+    SlidingWindowExecutor = None
+    SummarizationExecutor = None
+
 # Existing tools import
 from tools.calendar_tools import get_calendar_tools
 from tools.discord_tools import get_discord_tools
@@ -30,6 +44,46 @@ from tools.slack_tools import get_slack_tools
 from tools.wikipedia_tools import get_wikipedia_tools
 
 load_dotenv()
+
+# Initialize Global Executors
+rag_executor = None
+sliding_window_executor = None
+summarization_executor = None
+
+API_KEY = os.getenv("NCP_CLOVASTUDIO_API_KEY")
+REQUEST_ID = os.getenv("NCP_CLOVASTUDIO_REQUEST_ID")
+HOST = 'clovastudio.stream.ntruss.com'
+
+if LangChainRAGExecutor and API_KEY:
+    rag_executor = LangChainRAGExecutor(api_key=API_KEY, request_id=REQUEST_ID, host=HOST)
+    
+if SlidingWindowExecutor and API_KEY:
+    sliding_window_executor = SlidingWindowExecutor(host=HOST, api_key=API_KEY, request_id=REQUEST_ID)
+    
+if SummarizationExecutor and API_KEY:
+    summarization_executor = SummarizationExecutor(host=HOST, api_key=API_KEY, request_id=REQUEST_ID)
+
+# --- NEW TOOL FOR CONDITIONAL RETRIEVAL ---
+@tool
+def search_long_term_memory(query: str) -> str:
+    """
+    Search for information in the long-term memory (past conversations, summaries).
+    Use this tool when the user asks about something discussed in the past or when you need context not present in the current conversation.
+    
+    Args:
+        query: The search query to find relevant information.
+    """
+    if not rag_executor:
+        return "Memory system is not active."
+    
+    print(f"🔍 Searching Memory for: {query}")
+    # Use the vector store directly to get chunks
+    docs = rag_executor.vectorstore.similarity_search(query, k=3)
+    if not docs:
+        return "No relevant information found in long-term memory."
+    
+    result = "\n\n".join([f"[Memory]: {doc.page_content}" for doc in docs])
+    return result
 
 # 1. State Definition
 class AgentState(TypedDict):
@@ -106,11 +160,10 @@ async def analyze_interaction_node(state: AgentState, config: RunnableConfig):
         print(f"Analysis Error: {e}")
         return {"user_mood": "Unknown"}
 
-# 3. The Logic Agent (Simplified Prompt)
+# 3. The Logic Agent (Updated Prompt for Tool Usage)
 def get_logic_prompt(current_date: str) -> str:
     """
     A pure, functional prompt. No persona, no emotion.
-    Just focus on using tools and providing correct information.
     """
     return f"""당신은 다음과 같은 기능을 수행할 수 있는 유능한 AI 에이전트입니다:
 1. 사용자와 일반적인 대화 나누기
@@ -118,16 +171,22 @@ def get_logic_prompt(current_date: str) -> str:
 3. 디스코드(Discord) 메시지 조회
 4. 구글 캘린더(Google Calendar) 일정 관리 (생성, 조회, 수정, 삭제)
 5. 위키백과(Wikipedia) 지식 검색
+6. **장기 기억(Memory) 검색**: 사용자의 과거 정보나 이전 대화 내용이 기억나지 않을 때 사용합니다.
 
-사용자가 슬랙, 디스코드, 구글 캘린더 작업 또는 지식 검색을 요청하면 반드시 적절한 도구(tool)를 사용하세요. 
+사용자가 작업을 요청하거나 과거 내용을 물어보면 반드시 적절한 도구(tool)를 사용하세요. 
 일반적인 질문이나 대화의 경우에는 도구 없이 직접 응답하면 됩니다.
 
 **중요:** 
+- 사용자가 정보 검색이나 작업을 요청하면 **반드시 해당 도구(Function Call)를 호출**해야 합니다. 말로만 하겠다고 하고 도구를 호출하지 않으면 안 됩니다.
 - 도구를 사용하여 실제로 작업을 수행하기 전에는, 항상 어떤 작업을 할 것인지 사용자에게 먼저 설명하고 확인을 받으세요.
-- **예외:** 위키백과(Wikipedia) 검색은 별도의 확인 없이 바로 수행해도 됩니다. 단, 위키백과에서 정보를 가져온 경우에는 "위키백과에 따르면..." 또는 "(출처: 위키백과)" 와 같이 출처를 명시해주세요.
+- **예외:** 위키백과(Wikipedia) 검색과 **장기 기억 검색**은 사용자에게 설명하지 말고, **즉시 도구를 호출**하세요. (결과가 나오면 그때 답변하세요).
 - 단순히 정보를 조회(Get/Read)하는 경우에도 사용자의 요청이 명확한지 확인하세요.
 
-현재 날짜와 시간은 {current_date} 입니다. 사용자의 '오늘', '내일' 등의 요청은 이 날짜를 기준으로 처리하세요.
+**[도구 사용 예시]**
+사용자: "위키백과에서 인공지능 찾아줘"
+AI: (wikipedia_search 도구 호출, args={{"query": "인공지능"}})
+
+현재 날짜와 시간은 {current_date} 입니다.
 
 **규칙:**
 - 답변은 간결하고 명확한 '정보 전달' 위주로 작성하십시오.
@@ -182,6 +241,113 @@ async def style_transfer_node(state: AgentState, config: RunnableConfig):
         "messages": [AIMessage(content=response.content, id=last_message.id)]
     }
 
+# --- NEW MEMORY MANAGEMENT NODE ---
+async def memory_management_node(state: AgentState, config: RunnableConfig):
+    """
+    Checks conversation length. If too long, invokes SlidingWindowExecutor
+    to prune messages, summarizes the removed ones, and archives them to RAG.
+    """
+    messages = state["messages"]
+    
+    # 1. Rapid Token Estimation (Heuristic)
+    # HyperCLOVA X tokens are roughly 1 token ~ 1.5 - 2 characters for Korean/mixed text.
+    # We'll use a conservative divisor of 1.5.
+    total_chars = sum(len(str(m.content)) for m in messages if isinstance(m.content, str))
+    estimated_tokens = int(total_chars / 1.5)
+    
+    # Threshold: Trigger pruning if we exceed ~2000 estimated tokens.
+    # (Assuming a safe buffer before the model's actual max context)
+    if estimated_tokens < 2000: 
+        return {}
+        
+    if not sliding_window_executor or not summarization_executor or not rag_executor:
+        return {}
+
+    print(f"\n[Memory] Context approaching limit (~{estimated_tokens} tokens). Triggering Sliding Window...")
+
+    # 2. Prepare Data for Sliding Window
+    # Convert LangChain messages to dict format expected by Clova API
+    formatted_messages = []
+    for m in messages:
+        role = "user"
+        if isinstance(m, AIMessage): role = "assistant"
+        elif isinstance(m, SystemMessage): role = "system"
+        elif isinstance(m, ToolMessage): continue # Skip tool messages for sliding window context? Or keep them? Usually pure text is better.
+        
+        formatted_messages.append({"role": role, "content": str(m.content)})
+
+    # Add a dummy system prompt if not present, as required by executor
+    if formatted_messages and formatted_messages[0]['role'] != 'system':
+        formatted_messages.insert(0, {"role": "system", "content": "System Context"})
+
+    request_data = {
+        "modelName": "HCX-003",
+        "messages": formatted_messages,
+        "maxTokens": 1000 # Reserve tokens
+    }
+
+    try:
+        # 3. Execute Sliding Window
+        adjusted_messages = sliding_window_executor.execute(request_data)
+        if adjusted_messages == 'Error':
+            return {}
+
+        # 4. Detect Removed Messages
+        # This is a heuristic matching. We compare the TAIL of the original list with the adjusted list.
+        # Ideally, we should match by content.
+        
+        # Filter out system messages from comparison
+        current_msgs_content = [m.content for m in messages if isinstance(m, (HumanMessage, AIMessage))]
+        adjusted_msgs_content = [m['content'] for m in adjusted_messages if m['role'] != 'system']
+        
+        # Calculate how many were removed from the start
+        removed_count = len(current_msgs_content) - len(adjusted_msgs_content)
+        
+        if removed_count > 0:
+            print(f"[Memory] {removed_count} messages flagged for removal.")
+            
+            # Identify the actual objects to remove
+            # We assume the oldest non-system messages are the ones removed.
+            msgs_to_remove = []
+            count = 0
+            for m in messages:
+                if isinstance(m, (HumanMessage, AIMessage)):
+                    if count < removed_count:
+                        msgs_to_remove.append(m)
+                        count += 1
+                    else:
+                        break
+            
+            if msgs_to_remove:
+                # 5. Summarize
+                text_to_summarize = " ".join([f"{type(m).__name__}: {m.content}" for m in msgs_to_remove])
+                summary_request = {
+                    "texts": [text_to_summarize],
+                    "autoSentenceSplitter": True,
+                    "segCount": -1,
+                    "segMaxSize": 1000,
+                    "segMinSize": 300,
+                    "includeAiFilters": False
+                }
+                
+                summary_text = summarization_executor.execute(summary_request)
+                
+                # 6. Archive to RAG
+                timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                formatted_summary = f"[{timestamp}] Archived Conversation:\n{summary_text}"
+                rag_executor.add_documents_from_text([formatted_summary])
+                print(f"[Memory] Archived summary: {summary_text[:50]}...")
+                
+                # 7. Update State (Remove old messages)
+                # We use RemoveMessage with the ID of the messages to delete them from the store.
+                delete_ops = [RemoveMessage(id=m.id) for m in msgs_to_remove if m.id]
+                return {"messages": delete_ops}
+
+    except Exception as e:
+        print(f"[Memory] Error in management: {e}")
+        
+    return {}
+
 
 # 5. Standard Tool Setup
 def _recursive_fix_properties(schema: Any):
@@ -213,7 +379,8 @@ def fix_clova_tool_schema(tools):
     return fixed_tools
 
 def get_tools_setup():
-    safe_tools = get_wikipedia_tools()
+    # [CHANGED] Add search_long_term_memory to safe tools
+    safe_tools = get_wikipedia_tools() + [search_long_term_memory]
     sensitive_tools = get_slack_tools() + get_discord_tools() + get_calendar_tools()
     all_tools = safe_tools + sensitive_tools
     return safe_tools, sensitive_tools, all_tools
@@ -268,6 +435,7 @@ def create_agent_with_persistence(memory):
     workflow.add_node("safe_tools", safe_tool_node)
     workflow.add_node("sensitive_tools", sensitive_tool_node)
     workflow.add_node("style_transfer", style_transfer_node) # NEW NODE
+    workflow.add_node("memory_manager", memory_management_node) # NEW NODE
 
     # Flow
     workflow.add_edge(START, "analyzer")
@@ -280,8 +448,9 @@ def create_agent_with_persistence(memory):
     workflow.add_edge("safe_tools", "agent")
     workflow.add_edge("sensitive_tools", "agent")
     
-    # Style Transfer ends the turn
-    workflow.add_edge("style_transfer", END)
+    # Style Transfer -> Memory Manager -> END
+    workflow.add_edge("style_transfer", "memory_manager")
+    workflow.add_edge("memory_manager", END)
 
     app = workflow.compile(
         checkpointer=memory,
@@ -292,7 +461,7 @@ def create_agent_with_persistence(memory):
 # 9. Running the Session
 async def run_session():
     print("=" * 60)
-    print("HyperClova X: Two-Stage (Logic -> Style) Agent")
+    print("HyperClova X: Two-Stage (Logic -> Style) Agent [Streaming Mode]")
     print("=" * 60)
     
     async with AsyncSqliteSaver.from_conn_string("persona_memory_v3.sqlite") as memory:
@@ -354,35 +523,61 @@ async def run_session():
 
                 inputs = {"messages": [HumanMessage(content=user_input)]}
                 
-                # Run Graph
-                # stream_mode="values" will yield the state after every node.
-                # We need to filter output to show only the FINAL styled message.
-                async for event in agent.astream(inputs, config=config, stream_mode="values"):
-                    pass # We will pull the final state manually to avoid duplicate printing
+                # Run Graph with Streaming Events
+                print(f"[Level {current_state.values.get('intimacy_level', 0)}] AI: ", end="", flush=True)
+                
+                final_content = ""
+                
+                async for event in agent.astream_events(inputs, config=config, version="v1"):
+                    kind = event["event"]
+                    
+                    # Detect Tool Calls (Approval Request)
+                    if kind == "on_chain_end" and event["name"] == "agent":
+                        # Check if tool was called in the output
+                        pass # Typically handled by state inspection, but astream_events makes it harder to pause.
+                             # For streaming, we rely on the loop checking state AFTER execution, 
+                             # or we catch the 'sensitive_tools' transition if we want to support interrupt.
+                             # IMPORTANT: astream_events will run until interrupt.
+                    
+                    # Stream Style Transfer Output
+                    if kind == "on_chat_model_stream":
+                        # We want to stream ONLY the final style transfer node's output.
+                        # We can check metadata tags or look at the sequence.
+                        # Assuming the last node running is style_transfer.
+                        # Or strictly check 'langgraph_node' in metadata if available.
+                        if event.get("metadata", {}).get("langgraph_node") == "style_transfer":
+                            content = event["data"]["chunk"].content
+                            if content:
+                                print(content, end="", flush=True)
+                                final_content += content
 
-                # Tool Approval
+                # Handle Tool Approval (Interrupt)
+                # If graph paused at 'sensitive_tools', we need to handle it.
                 state = await agent.aget_state(config)
                 if state.next and state.next[0] == "sensitive_tools":
-                    print("\n" + "🚨 Approval Request")
+                    print("\n\n" + "🚨 Approval Request")
                     last_msg = state.values["messages"][-1]
                     for tc in last_msg.tool_calls:
                         print(f"🛠️  {tc['name']} args={tc['args']}")
                     
                     if input("Approve? (y/n): ").lower() == "y":
-                        async for event in agent.astream(None, config=config, stream_mode="values"): pass
+                        # Continue streaming for the tool output/subsequent response
+                        async for event in agent.astream_events(None, config=config, version="v1"):
+                             if event["event"] == "on_chat_model_stream" and event.get("metadata", {}).get("langgraph_node") == "style_transfer":
+                                content = event["data"]["chunk"].content
+                                if content:
+                                    print(content, end="", flush=True)
                     else:
                         print("❌ Rejected")
                         rejection_msgs = [ToolMessage(tool_call_id=tc['id'], content="User rejected.") for tc in last_msg.tool_calls]
                         await agent.aupdate_state(config, {"messages": rejection_msgs}, as_node="sensitive_tools")
-                        async for event in agent.astream(None, config=config, stream_mode="values"): pass
-
-                # Final Response (This will be the Styled one)
-                final_state = await agent.aget_state(config)
-                if final_state.values and "messages" in final_state.values:
-                    last_msg = final_state.values["messages"][-1]
-                    lvl = final_state.values.get("intimacy_level", 0)
-                    if last_msg.type == "ai":
-                        print(f"[Level {lvl}] AI: {last_msg.content}")
+                        async for event in agent.astream_events(None, config=config, version="v1"):
+                             if event["event"] == "on_chat_model_stream" and event.get("metadata", {}).get("langgraph_node") == "style_transfer":
+                                content = event["data"]["chunk"].content
+                                if content:
+                                    print(content, end="", flush=True)
+                
+                print("") # Newline after streaming finishes
 
             except Exception as e:
                 print(f"Error: {e}")
