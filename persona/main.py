@@ -69,6 +69,12 @@ try:
         response_data = json.loads(json_str)
         affinity_change = response_data.get("호감도변화", 0)
         
+        # print(json.loads(completed_message)['답변'])
+        # print(json.loads(completed_message)['nickname'])
+        # print(json.loads(completed_message)['relation'])
+
+
+
         print(f"시스템: 호감도 변화 측정됨 ({affinity_change})")
         
         # 상태 업데이트 및 자동 저장
