@@ -5,7 +5,6 @@ chroma_db
 __pycache__
 
 removed_summaries.txt
-
 persona_states.json
-
 persona/test_persistence.py
+*.sqlite*
