@@ -4,4 +4,4 @@ chroma_db
 
 __pycache__
 
-removed_summaries.txt
+removed_summaries.txt*.sqlite*
