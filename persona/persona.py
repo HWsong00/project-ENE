@@ -59,10 +59,50 @@ class PersonaManager:
 3. 사용자의 말에 따라 '호감도변화'를 -2에서 +2 사이로 제안해줘.
 """
 
-    def update_state(self, affinity_change):
-        """응답 결과로부터 호감도를 업데이트"""
+    def update_state(self, affinity_change, request_id=None, file_path="persona_states.json"):
+        """응답 결과로부터 호감도를 업데이트 (옵션: JSON 저장)"""
         self.affinity = max(0, min(100, self.affinity + affinity_change))
         self.conversation_count += 1
+        
+        if request_id:
+            self.save_to_json(request_id, file_path)
+
+    def save_to_json(self, request_id, file_path="persona_states.json"):
+        """현재 객체의 상태를 JSON 파일에 저장"""
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                all_data = json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError):
+            all_data = {}
+
+        all_data[request_id] = {
+            "nickname": self.nickname,
+            "relation_type": self.relation_type,
+            "affinity": self.affinity,
+            "first_meet": self.first_meet.strftime("%Y-%m-%d %H:%M:%S"),
+            "conversation_count": self.conversation_count
+        }
+
+        with open(file_path, "w", encoding="utf-8") as f:
+            json.dump(all_data, f, ensure_ascii=False, indent=4)
+
+    def load_from_json(self, request_id, file_path="persona_states.json"):
+        """JSON 파일에서 특정 ID의 상태를 불러와 현재 객체에 반영"""
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                all_data = json.load(f)
+            
+            if request_id in all_data:
+                data = all_data[request_id]
+                self.nickname = data["nickname"]
+                self.relation_type = data["relation_type"]
+                self.affinity = data["affinity"]
+                self.conversation_count = data["conversation_count"]
+                self.first_meet = datetime.datetime.strptime(data["first_meet"], "%Y-%m-%d %H:%M:%S")
+                return True
+        except (FileNotFoundError, json.JSONDecodeError):
+            pass
+        return False
 
     # persona.py 내부에 추가할 메서드
     def update_persona_by_intent(self, user_input):
