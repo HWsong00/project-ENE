@@ -494,29 +494,36 @@ async def run_session():
 
         while True:
             try:
+                # Refresh state at start of loop to ensure commands and logs see the latest
+                current_state = await agent.aget_state(config)
+
                 user_input = input("\nYou: ").strip()
                 if user_input.lower() in ["quit", "exit"]: break
                 
                 # Commands
                 if user_input == "/status":
-                    st = await agent.aget_state(config)
-                    vals = st.values
+                    vals = current_state.values
                     print(f"[STATUS] Level: {vals.get('intimacy_level')} | Mood: {vals.get('user_mood')}")
                     print(f"[PERSONA] Calling you: {vals.get('nickname')} | Relation: {vals.get('relation_type')}")
                     continue
                 if user_input == "/boost":
-                    curr = (await agent.aget_state(config)).values.get("intimacy_level", 0)
+                    curr = current_state.values.get("intimacy_level", 0)
                     await agent.aupdate_state(config, {"intimacy_level": min(100, curr + 10)})
                     print(f"Boosted to {min(100, curr + 10)}")
                     continue
                 if user_input == "/reset":
+                    # Clear message history on reset
+                    msgs = current_state.values.get("messages", [])
+                    delete_ops = [RemoveMessage(id=m.id) for m in msgs if m.id]
+                    
                     await agent.aupdate_state(config, {
+                        "messages": delete_ops,
                         "intimacy_level": 0,
                         "nickname": "사용자",
                         "relation_type": "AI 비서",
                         "first_meet_date": datetime.now().isoformat()
                     })
-                    print("Reset to 0")
+                    print("Reset to 0 (History Cleared)")
                     continue
 
                 if not user_input: continue
