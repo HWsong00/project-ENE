@@ -51,6 +51,10 @@ $PYTHON_CMD "$PROJECT_ROOT/Fast-MCP/mcp_servers/discord-mcp.py" &
 DISCORD_PID=$!
 sleep 2
 
+# Google Calendar MCP 시작
+echo "🚀 Starting Google Calendar MCP on port 8002..."
+exec $PYTHON_CMD "$PROJECT_ROOT/Fast-MCP/mcp_servers/google_calendar_mcp.py"
+
 # Playwright MCP 시작 (포트 사용 중이면 스킵)
 if lsof -i :8931 > /dev/null 2>&1; then
     echo "⚠️  Port 8931 already in use, skipping Playwright MCP"
@@ -111,6 +115,7 @@ echo "========================================="
 echo "✅ Running MCP Servers:"
 echo "   Naver Search MCP: http://localhost:8000/mcp/"
 echo "   Discord MCP: http://localhost:8001/mcp/"
+[ -n "$GOOGLE_CALENDAR_PID" ] && echo "   Google Calendar MCP: http://localhost:8002/mcp/"
 [ -n "$PLAYWRIGHT_PID" ] && echo "   Playwright MCP: http://localhost:8931"
 [ -n "$MCP_PID" ] && echo "   Slack MCP Server: http://localhost:3001"
 [ -n "$NGROK_URL" ] && echo "   ngrok URL: $NGROK_URL/sse"
@@ -123,6 +128,7 @@ cleanup() {
     echo "🛑 Stopping servers..."
     [ -n "$NAVER_SEARCH_PID" ] && kill $NAVER_SEARCH_PID 2>/dev/null
     [ -n "$DISCORD_PID" ] && kill $DISCORD_PID 2>/dev/null
+    [ -n "$GOOGLE_CALENDAR_PID" ] && kill $GOOGLE_CALENDAR_PID 2>/dev/null
     [ -n "$PLAYWRIGHT_PID" ] && kill $PLAYWRIGHT_PID 2>/dev/null
     [ -n "$MCP_PID" ] && kill $MCP_PID 2>/dev/null
     [ -n "$NGROK_PID" ] && kill $NGROK_PID 2>/dev/null
