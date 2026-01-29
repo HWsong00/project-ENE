@@ -1,10 +1,39 @@
+# Environment
 .env
+.env.*
+!.env.example
 
-chroma_db
+# Python
+.venv
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
 
-__pycache__
+# Node
+node_modules/
 
+# IDE / Editor
+.claude
+.idea/
+.vscode/
+*.swp
+
+# AI Generated
+AGENTS.md
+**/AGENTS.md
+.omc/
+
+# Database
+chroma_db/
+*.sqlite*
+
+# Project specific
 removed_summaries.txt
 persona_states.json
 persona/test_persistence.py
-*.sqlite*
+
+# Logs
+*.log
+logs/
+.groupedtimelineinclude
