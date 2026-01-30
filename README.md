@@ -137,6 +137,30 @@ SLACK_MCP_URL=https://xxx.ngrok-free.app/sse
   3. Install to Workspace
   4. Bot User OAuth Token (xoxb-로 시작) 복사
 
+- **Google Cloud Console**:                      
+  - 1단계: Google Cloud Console에서 프로젝트 생성                                                                       
+  1. https://console.cloud.google.com 접속                                                            
+  2. 상단의 프로젝트 선택 → 새 프로젝트 클릭                                                          
+  3. 프로젝트 이름 입력 (예: calendar-mcp) → 만들기                     
+  - 2단계: Google Calendar API 활성화                          
+  1. 좌측 메뉴 → API 및 서비스 → 라이브러리                                                           
+  2. "Google Calendar API" 검색                                                                       
+  3. 사용 설정 클릭                         
+  - 3단계: OAuth 동의 화면 설정                          
+  1. API 및 서비스 → OAuth 동의 화면                                                                  
+  2. User Type: 외부 선택 → 만들기                                                                    
+  3. 앱 이름, 사용자 지원 이메일 입력                                                                 
+  4. 범위 추가: https://www.googleapis.com/auth/calendar.events                                       
+  5. 테스트 사용자에 본인 Gmail 추가                            
+  - 4단계: OAuth 자격증명 생성                            
+  1. API 및 서비스 → 사용자 인증 정보                                                                 
+  2. + 사용자 인증 정보 만들기 → OAuth 클라이언트 ID                                                  
+  3. 애플리케이션 유형: 데스크톱 앱 ⚠️ (중요!)                                                        
+  4. 이름 입력 → 만들기        
+  5. JSON 다운로드 클릭  
+  .env에 GOOGLE_CREDENTIALS_JSON='your_json_here'({"web":...})      
+  
+
 ## 실행 방법
 
 ### 1. MCP 서버 시작
