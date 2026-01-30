@@ -111,8 +111,8 @@ async def analyze_interaction_node(state: AgentState, config: RunnableConfig):
     1. mood: 사용자의 현재 감정 (예: 피곤함, 신남, 우울함, 평온함, 분노)
     2. intimacy_change: 호감도 변화 점수 (-5 ~ +5)
     3. reason: 변화 이유
-    4. new_nickname: (선택) 사용자가 자신을 부르는 호칭을 바꾸라고 했다면 그 호칭, 아니면 null.
-    5. new_relation: (선택) 관계 설정(예: 누나, 형, 야)이 바뀌었다면 그 관계, 아니면 null.
+    4. new_nickname: (선택) 사용자가 자신을 부르는 호칭을 바꾸라고 했다면(예시. 나를 OO로 불러줘) 그 호칭, 아니면 null.
+    5. new_relation: (선택) 사용자와의 관계 설정이 바뀌었다면(입력 예시. 친구할래?, 너를 자식처럼 생각할게., 등) 그 관계(관계 예시. 친구, 부모와 자식), 아니면 null.
     
     출력 형식:
     {
@@ -183,7 +183,7 @@ def get_persona_prompt(current_date: str, pm: PersonaManager, mood: str, context
 2. 슬랙(Slack), 디스코드(Discord) 메시지 조회
 3. 구글 캘린더(Google Calendar) 관리
 4. 위키백과(Wikipedia) 지식 검색 ('wikipedia_search' 도구 사용)
-5. 장기 기억(Memory) 검색 ('search_long_term_memory' 도구 사용)
+5. 이전 기억 속에서(Memory) 검색 ('search_long_term_memory' 도구 사용)
 
 **규칙:**
 1. 위 페르소나와 말투를 **반드시** 유지하며 대화하세요. 딱딱한 AI처럼 말하지 마세요.
@@ -191,7 +191,7 @@ def get_persona_prompt(current_date: str, pm: PersonaManager, mood: str, context
 3. 도구 사용 전 설명:
    - 일반 도구(슬랙/디스코드/캘린더): 사용자에게 설명하고 동의를 구한 뒤 호출.
    - **위키백과/장기기억 검색**: 사용자에게 설명하지 말고, **즉시 도구를 호출**하세요. (결과가 나오면 그때 답변하세요).
-4. 단순히 정보를 조회할 때도 사용자의 의도를 명확히 파악하세요.
+4. 단순히 정보를 조회할 때도 사용자의 의도를 명확히 파악하세요. 과거 대화를 언급하면 5번 기능을 활용하세요.
 
 **[도구 사용 예시]**
 사용자: "위키백과에서 인공지능 찾아줘"
@@ -467,7 +467,48 @@ async def run_session():
                 current_state = await agent.aget_state(config)
 
                 user_input = input("\nYou: ").strip()
-                if user_input.lower() in ["quit", "exit"]: break
+                if user_input.lower() in ['exit', 'quit','종료', '나가기']: 
+                    print("\n[System] 프로그램을 종료합니다. 대화 내용을 요약하는 중...")
+                    all_messages = current_state.values.get("messages", [])
+                    if all_messages and summarization_executor:
+                        # 요약할 텍스트 추출 (Human과 AI 메시지만)
+                        text_to_summarize = "\n".join([
+                            f"{'사용자' if isinstance(m, HumanMessage) else 'AI'}: {m.content}"
+                            for m in all_messages 
+                            if isinstance(m, (HumanMessage, AIMessage)) and m.content
+                        ])
+                    if text_to_summarize.strip():
+                        # 3. 요약 실행 (SummarizationExecutor 활용)
+                        summary_request = {
+                            "texts": [text_to_summarize],
+                            "autoSentenceSplitter": True,
+                            "segCount": -1,
+                            "segMaxSize": 1000,
+                            "segMinSize": 300,
+                            "includeAiFilters": False
+                        }
+                        try:
+                            summary_text = summarization_executor.execute(summary_request)
+                            
+                            # 4. 결과 출력 및 저장
+                            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                            print("\n" + "="*20 + " 오늘의 대화 요약 " + "="*20)
+                            print(f"일시: {timestamp}")
+                            print(f"\n{summary_text}")
+                            print("="*55 + "\n")
+
+                            # 5. [선택] 요약본을 장기 기억(RAG)에 저장하여 다음 세션에서 활용
+                            if rag_executor:
+                                archive_data = f"[{timestamp} 최종 종료 요약]:\n{summary_text}"
+                                rag_executor.add_documents_from_text([archive_data])
+                                print("[System] 최종 요약본이 장기 기억 메모리에 저장되었습니다.")
+                                break
+                        except Exception as e:
+                            print(f"[System] 요약 중 오류가 발생했습니다: {e}")
+                            break
+                    else:
+                        print("[System] 요약할 대화 내용이 없습니다.")
+                        break
                 
                 # Commands
                 if user_input == "/status":
