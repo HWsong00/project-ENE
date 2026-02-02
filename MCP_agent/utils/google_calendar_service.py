@@ -7,7 +7,7 @@ from datetime import datetime
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-from google_calendar_oauth import authenticate
+from .google_calendar_oauth import authenticate
 
 
 class GoogleCalendarService:
@@ -18,7 +18,7 @@ class GoogleCalendarService:
 
     async def initialize(self):
         """비동기로 인증 정보를 가져와 서비스를 빌드합니다."""
-        from google_calendar_oauth import authenticate
+        from .google_calendar_oauth import authenticate
         # 여기서 await를 사용해 실제 Credentials 객체를 받아옵니다.
         creds = await authenticate() 
         self.service = build('calendar', 'v3', credentials=creds)

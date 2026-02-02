@@ -5,13 +5,13 @@ from typing import Optional
 
 from fastmcp import FastMCP
 
-# Add routing directory to path to import existing logic
+# Add MCP_agent directory to path to import utils
 current_dir = os.path.dirname(os.path.abspath(__file__))
-routing_dir = os.path.join(os.path.dirname(os.path.dirname(current_dir)), "routing")
-sys.path.append(routing_dir)
+mcp_agent_dir = os.path.dirname(os.path.dirname(current_dir))
+sys.path.append(mcp_agent_dir)
 
 try:
-    from google_calendar_service import GoogleCalendarService
+    from utils.google_calendar_service import GoogleCalendarService
 except ImportError as e:
     print(f"Error importing GoogleCalendarService: {e}")
     sys.exit(1)
