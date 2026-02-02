@@ -543,22 +543,49 @@ async def run_session():
                 # 3. [변경] 실행이 완료된 후의 최종 상태를 다시 가져옵니다.
                 final_state = await graph.aget_state(config)
                 result = final_state.values  # 기존의 result 변수 역할을 수행
-
+                
                 # 4. 응답 처리 및 출력 로직 (기존 로직 유지)
                 if result.get("messages"):
                     # 마지막 AI 메시지를 찾아 답변과 친밀도 변화를 파싱합니다.
                     for msg in reversed(result["messages"]):
                         if isinstance(msg, AIMessage) and msg.content:
                             try:
-                                # JSON 파싱 및 데이터 업데이트 로직 (기존과 동일)
                                 json_match = re.search(r'\{[^{}]*"답변"[^{}]*\}', msg.content)
                                 if json_match:
                                     response_data = json.loads(json_match.group())
-                                    
-                                    # ... (친밀도, 닉네임, 관계 변화 처리 코드들 그대로 유지) ...
-                                    
+
+                                    # 호감도 변화
+                                    affinity_change = response_data.get("호감도변화", 0)
+                                    if affinity_change:
+                                        current_intimacy = current_vals.get("intimacy_level", 0)
+                                        new_intimacy = max(0, min(100, current_intimacy + affinity_change))
+                                        await graph.aupdate_state(config, {"intimacy_level": new_intimacy})
+                                        print(f"   친밀도: {current_intimacy} -> {new_intimacy}")
+
+                                    # 닉네임 변화
+                                    new_nickname = response_data.get("nickname", "")
+                                    current_profile = current_vals.get("user_profile", user_profile)
+                                    if new_nickname and new_nickname != current_profile.get("nickname", ""):
+                                        updated_profile = {**current_profile, "nickname": new_nickname}
+                                        await graph.aupdate_state(config, {"user_profile": updated_profile})
+                                        print(f"   닉네임 설정: '{new_nickname}'")
+
+                                    # 관계 타입 변화
+                                    new_relation = response_data.get("relation", "")
+                                    if new_relation and new_relation != current_profile.get("relation_type", ""):
+                                        updated_profile = current_vals.get("user_profile", user_profile)
+                                        updated_profile = {**updated_profile, "relation_type": new_relation}
+                                        await graph.aupdate_state(config, {"user_profile": updated_profile})
+                                        print(f"   관계 타입: '{new_relation}'")
+
+                                    # 감정 상태 (Analyzer에서 이미 업데이트했지만 응답에서도 체크)
+                                    new_emotion = response_data.get("감정", "")
+                                    if new_emotion:
+                                        await graph.aupdate_state(config, {"current_emotion": new_emotion})
+                                        print(f"   감정: '{new_emotion}'")
+
                                     answer = response_data.get("답변", msg.content)
-                                    print(f"\nAI: {answer}") # 최종 답변 출력
+                                    print(answer)
                                 else:
                                     # JSON 형식이 아닐 경우 일반 출력
                                     if not msg.tool_calls: # 도구 호출 메시지는 출력 제외

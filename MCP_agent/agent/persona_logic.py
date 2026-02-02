@@ -68,7 +68,7 @@ class PersonaManager:
         - 사용자와 ({self.relation_type} 관계)
         - 말투: {tone_steps[idx]}
         - 관계 깊이: {time_steps[time_idx]} (만난 지 {days}일째)
-        - 모든 대화에서 이모지를 쓰지 않고 깔끔하게 텍스트로만 답하세요.
+        - 모든 대화에서 **이모지를 쓰지 않고** 깔끔하게 텍스트로만 답하세요.
         """
 
     def generate_system_prompt(self):
@@ -82,16 +82,15 @@ class PersonaManager:
 [현재 상태]
 - 상대방 호칭: {self.nickname}
 - 우리 사이가 된 지: {self.get_days_passed()}일째
-- 현재 호감도: {self.affinity}/100
+- 현재 호감도: {self.affinity}
 - 이전 감정: {self.current_emotion if self.current_emotion else "없음"}
 
 [응답 규칙]
 1. {self._get_speech_guideline()}
 2. 모든 응답은 반드시 아래 JSON 형식을 지킬 것:
-   {{"답변": "내용", "감정": "현재느낌", "호감도변화": 수치, "nickname": "호칭", "relation": "관계"}}
-3. 사용자의 말에 따라 '호감도변화'를 -2에서 +2 사이로 제안해줘.
-4. 현재 관계는 현재의 페르소나를 출력할 것.
-5. 말투 조건에 의해 호감도가 높은 경우 "님"을 생략하거나, 호칭을 생략한다.
+   {{"답변": "내용", "감정": "현재느낌"}}
+3. 현재 관계는 현재의 페르소나를 출력할 것.
+4. 말투 조건에 의해 **호감도가 높은 경우(80이상)** "님"을 생략하거나, 호칭을 생략한다.
 """
 
     def get_style_prompt(self, user_mood="Normal"):

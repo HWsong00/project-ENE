@@ -256,14 +256,13 @@ class ContextBuilderNode:
             # 닉네임/관계 감지 규칙 추가
             nickname = user_profile.get('nickname', '')
             relation = user_profile.get('relation_type', 'AI 비서')
-
             return f"""
 [닉네임/관계 감지]
 - 사용자가 닉네임을 설정하면 ("너를 OO라고 부를게") → nickname 필드 업데이트
 - 관계 정의 시 ("넌 내 친구야") → relation 필드 업데이트
 - 변화 없으면 기존 값 유지: nickname="{nickname}", relation="{relation}"
-
-{base_prompt}
+--중요--
+****{base_prompt}****
 """
         except Exception:
             return """너는 친절한 AI 비서야.
