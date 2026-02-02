@@ -26,7 +26,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 # Persona Logic
-from persona_logic import PersonaManager
+from persona_logic_base import PersonaManager
 
 # Executors from root
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

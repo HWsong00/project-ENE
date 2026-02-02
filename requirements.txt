@@ -94,3 +94,11 @@ xxhash==3.6.0
 zipp==3.23.0
 zstandard==0.25.0
 discord
+google-api-python-client>=2.90.0
+google-auth>=2.20.0
+google-auth-oauthlib>=1.1.0
+google-auth-httplib2>=0.1.0
+fastapi
+langchain-community
+wikipedia
+langchain_chroma

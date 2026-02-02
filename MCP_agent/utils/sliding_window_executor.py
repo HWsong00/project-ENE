@@ -15,6 +15,5 @@ class SlidingWindowExecutor(CLOVAStudioExecutor):
             else:
                 error_message = result.get('status', {}).get('message', 'Unknown error')
                 raise ValueError(f"오류 발생: HTTP {status}, 메시지: {error_message}")
-        except Exception as e:
-            print(f"Error in SlidingWindowExecutor: {e}")
+        except Exception:
             return 'Error'

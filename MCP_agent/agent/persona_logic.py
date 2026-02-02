@@ -1,11 +1,12 @@
 import datetime
 
 class PersonaManager:
-    def __init__(self, nickname="오빠", relation_type="여동생", affinity=0, first_meet_date=None):
+    def __init__(self, nickname="오빠", relation_type="여동생", affinity=0, first_meet_date=None, current_emotion=""):
         self.nickname = nickname
         self.relation_type = relation_type
         self.affinity = affinity  # 0 ~ 100
-        
+        self.current_emotion = current_emotion  # 현재 감정 상태
+
         if first_meet_date:
             if isinstance(first_meet_date, str):
                 self.first_meet = datetime.datetime.fromisoformat(first_meet_date)
@@ -70,12 +71,34 @@ class PersonaManager:
         - 모든 대화에서 이모지를 쓰지 않고 깔끔하게 텍스트로만 답하세요.
         """
 
+    def generate_system_prompt(self):
+        """
+        최종적으로 모델에게 전달할 시스템 프롬프트.
+        현재 상태(호칭, 관계 일수, 호감도)와 응답 규칙을 포함.
+        """
+        return f"""
+너는 사용자의 {self.relation_type} 페르소나를 가진 AI야. 아래 규칙을 반드시 지켜서 응답해.
+
+[현재 상태]
+- 상대방 호칭: {self.nickname}
+- 우리 사이가 된 지: {self.get_days_passed()}일째
+- 현재 호감도: {self.affinity}/100
+- 이전 감정: {self.current_emotion if self.current_emotion else "없음"}
+
+[응답 규칙]
+1. {self._get_speech_guideline()}
+2. 모든 응답은 반드시 아래 JSON 형식을 지킬 것:
+   {{"답변": "내용", "감정": "현재느낌", "호감도변화": 수치, "nickname": "호칭", "relation": "관계"}}
+3. 사용자의 말에 따라 '호감도변화'를 -2에서 +2 사이로 제안해줘.
+4. 현재 관계는 현재의 페르소나를 출력할 것.
+"""
+
     def get_style_prompt(self, user_mood="Normal"):
         """
         Generates the full prompt for the Style Transfer Node.
         """
         guideline = self._get_speech_guideline()
-        
+
         return f"""
         [TARGET PERSONA]
         {guideline}

@@ -2,7 +2,7 @@
 
 # 프로젝트 루트 디렉토리 설정 (스크립트 위치 기준으로 자동 감지)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 ENV_FILE="$PROJECT_ROOT/.env"
 
 echo "📁 Project Root: $PROJECT_ROOT"
@@ -53,7 +53,7 @@ sleep 2
 
 # Google Calendar MCP 시작
 echo "🚀 Starting Google Calendar MCP on port 8002..."
-exec $PYTHON_CMD "$PROJECT_ROOT/Fast-MCP/mcp_servers/google_calendar_mcp.py"
+# exec $PYTHON_CMD "$PROJECT_ROOT/Fast-MCP/mcp_servers/google_calendar_mcp.py"
 
 # Playwright MCP 시작 (포트 사용 중이면 스킵)
 if lsof -i :8931 > /dev/null 2>&1; then
@@ -61,7 +61,7 @@ if lsof -i :8931 > /dev/null 2>&1; then
     PLAYWRIGHT_PID=""
 else
     echo "🚀 Starting Playwright MCP..."
-    npx @playwright/mcp@latest --port 8931 &
+    npx @playwright/mcp@0.0.41 --port 8931 --timeout-action 30000 &
     PLAYWRIGHT_PID=$!
     sleep 2
 fi
@@ -115,7 +115,7 @@ echo "========================================="
 echo "✅ Running MCP Servers:"
 echo "   Naver Search MCP: http://localhost:8000/mcp/"
 echo "   Discord MCP: http://localhost:8001/mcp/"
-[ -n "$GOOGLE_CALENDAR_PID" ] && echo "   Google Calendar MCP: http://localhost:8002/mcp/"
+# [ -n "$GOOGLE_CALENDAR_PID" ] && echo "   Google Calendar MCP: http://localhost:8002/mcp/"
 [ -n "$PLAYWRIGHT_PID" ] && echo "   Playwright MCP: http://localhost:8931"
 [ -n "$MCP_PID" ] && echo "   Slack MCP Server: http://localhost:3001"
 [ -n "$NGROK_URL" ] && echo "   ngrok URL: $NGROK_URL/sse"
@@ -128,7 +128,7 @@ cleanup() {
     echo "🛑 Stopping servers..."
     [ -n "$NAVER_SEARCH_PID" ] && kill $NAVER_SEARCH_PID 2>/dev/null
     [ -n "$DISCORD_PID" ] && kill $DISCORD_PID 2>/dev/null
-    [ -n "$GOOGLE_CALENDAR_PID" ] && kill $GOOGLE_CALENDAR_PID 2>/dev/null
+    # [ -n "$GOOGLE_CALENDAR_PID" ] && kill $GOOGLE_CALENDAR_PID 2>/dev/null
     [ -n "$PLAYWRIGHT_PID" ] && kill $PLAYWRIGHT_PID 2>/dev/null
     [ -n "$MCP_PID" ] && kill $MCP_PID 2>/dev/null
     [ -n "$NGROK_PID" ] && kill $NGROK_PID 2>/dev/null
