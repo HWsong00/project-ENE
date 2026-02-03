@@ -52,8 +52,10 @@ DISCORD_PID=$!
 sleep 2
 
 # Google Calendar MCP 시작
-# echo "🚀 Starting Google Calendar MCP on port 8002..."
-# exec $PYTHON_CMD "$PROJECT_ROOT/Fast-MCP/mcp_servers/google_calendar_mcp.py"
+echo "🚀 Starting Google Calendar MCP on port 8002..."
+$PYTHON_CMD "$PROJECT_ROOT/Fast-MCP/mcp_servers/google_calendar_mcp.py" &
+GOOGLE_CALENDAR_PID=$!
+sleep 2
 
 # Playwright MCP 시작 (포트 사용 중이면 스킵)
 if lsof -i :8931 > /dev/null 2>&1; then

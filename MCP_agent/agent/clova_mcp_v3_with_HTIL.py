@@ -89,7 +89,11 @@ MCP_SERVERS = {
     "playwright-mcp": {
         "url": "http://localhost:8931/mcp",
         "transport": "streamable_http",
-    }
+    },
+    "google-calendar-mcp": {
+        "url": "http://localhost:8002/mcp/",
+        "transport": "streamable_http",
+    },
 }
 
 if SLACK_MCP_URL:
@@ -106,6 +110,11 @@ SENSITIVE_TOOL_NAMES = {
     "channels_list",
     "conversations_history",
     "conversations_add_message"
+    # Google Calendar
+    "list_calendar_events",
+    "create_calendar_event",
+    "update_calendar_event",
+    "delete_calendar_event",
 }
 
 
