@@ -446,6 +446,21 @@ async def create_agent_graph(checkpointer):
     print("[Init] v3 Graph ready!")
     return graph
 
+# ============================================================
+# 세션관리
+# ============================================================
+
+def get_last_thread_id():
+    if os.path.exists("last_session.txt"):
+        with open("last_session.txt", "r") as f:
+            return f.read().strip()
+    return "mcp_default_session"
+
+# 세션 ID 저장 함수
+def save_last_thread_id(thread_id):
+    with open("last_session.txt", "w") as f:
+        f.write(thread_id)
+
 
 # ============================================================
 # 세션 실행
@@ -466,10 +481,13 @@ async def run_session():
         except Exception as e:
             print(f"Error creating graph: {e}")
             return
+        
 
+
+        current_thread_id = get_last_thread_id()
         config = {
             "configurable": {
-                "thread_id": "mcp_session_v3"
+                "thread_id": current_thread_id
             }
         }
 
@@ -509,8 +527,16 @@ async def run_session():
 
                 if user_input == "/reset":
                     new_thread_id = f"mcp_session_v3_{uuid.uuid4().hex[:8]}"
-                    config["configurable"]["thread_id"] = new_thread_id
+                    new_id = f"mcp_session_{uuid.uuid4().hex[:8]}"
+                    config["configurable"]["thread_id"] = new_id
+                    save_last_thread_id(new_id) # 파일에 새 ID 기록
                     user_profile = {"nickname": "", "relation_type": "AI 비서"}
+
+                    print(f"✨ 새 세션 시작: {new_id}")
+
+            
+
+
                     print(f"전체 초기화 완료 (새 세션: {new_thread_id})")
                     continue
 
@@ -543,7 +569,6 @@ async def run_session():
                 # 3. [변경] 실행이 완료된 후의 최종 상태를 다시 가져옵니다.
                 final_state = await graph.aget_state(config)
                 result = final_state.values  # 기존의 result 변수 역할을 수행
-                
                 # 4. 응답 처리 및 출력 로직 (기존 로직 유지)
                 if result.get("messages"):
                     # 마지막 AI 메시지를 찾아 답변과 친밀도 변화를 파싱합니다.
