@@ -3,9 +3,11 @@
 # 프로젝트 루트 디렉토리 설정 (스크립트 위치 기준으로 자동 감지)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+MCP_ROOT="$PROJECT_ROOT/MCP_agent/Fast-MCP"
 ENV_FILE="$PROJECT_ROOT/.env"
 
 echo "📁 Project Root: $PROJECT_ROOT"
+echo "📁 MCP Root: $MCP_ROOT"
 
 # Python 명령어 확인 (python3 우선)
 if command -v python3 &> /dev/null; then
@@ -36,24 +38,40 @@ fi
 
 # 환경 변수 로드 (파일 존재 시)
 if [ -f "$ENV_FILE" ]; then
-    export $(grep -v '^#' "$ENV_FILE" | xargs 2>/dev/null)
+    set -o allexport
+    source "$ENV_FILE"
+    set +o allexport
+    echo "✅ Loaded .env from: $ENV_FILE"
+fi
+
+# 토큰 검증
+if [ -z "$DISCORD_TOKEN" ]; then
+    echo "⚠️  DISCORD_TOKEN이 설정되지 않았습니다. Discord MCP를 건너뜁니다."
+fi
+
+if [ -z "$SLACK_MCP_XOXB_TOKEN" ]; then
+    echo "⚠️  SLACK_MCP_XOXB_TOKEN이 설정되지 않았습니다. Slack MCP를 건너뜁니다."
 fi
 
 # naver_search mcp 서버 시작
 echo "🚀 Starting Naver Search MCP..."
-$PYTHON_CMD "$PROJECT_ROOT/Fast-MCP/mcp_servers/naver_search.py" &
+$PYTHON_CMD "$MCP_ROOT/mcp_servers/naver_mcp.py" &
 NAVER_SEARCH_PID=$!
 sleep 2
 
-# discord mcp 서버 시작
-echo "🚀 Starting Discord MCP..."
-$PYTHON_CMD "$PROJECT_ROOT/Fast-MCP/mcp_servers/discord-mcp.py" &
-DISCORD_PID=$!
-sleep 2
+# discord mcp 서버 시작 (토큰 있을 때만)
+if [ -n "$DISCORD_TOKEN" ]; then
+    echo "🚀 Starting Discord MCP..."
+    $PYTHON_CMD "$MCP_ROOT/mcp_servers/discord-mcp.py" &
+    DISCORD_PID=$!
+    sleep 2
+else
+    DISCORD_PID=""
+fi
 
 # Google Calendar MCP 시작
 echo "🚀 Starting Google Calendar MCP on port 8002..."
-# exec $PYTHON_CMD "$PROJECT_ROOT/Fast-MCP/mcp_servers/google_calendar_mcp.py"
+# exec $PYTHON_CMD "$MCP_ROOT/mcp_servers/google_calendar_mcp.py"
 
 # Playwright MCP 시작 (포트 사용 중이면 스킵)
 if lsof -i :8931 > /dev/null 2>&1; then
@@ -86,14 +104,12 @@ if [ -n "$SLACK_MCP_XOXB_TOKEN" ]; then
         if [ -n "$NGROK_URL" ]; then
             # macOS sed는 -i '' 필요
             if [[ "$OSTYPE" == "darwin"* ]]; then
-                SED_INPLACE="sed -i ''"
+                sed -i '' "s|^SLACK_MCP_URL=.*|SLACK_MCP_URL=$NGROK_URL/sse|" "$ENV_FILE"
             else
-                SED_INPLACE="sed -i"
+                sed -i "s|^SLACK_MCP_URL=.*|SLACK_MCP_URL=$NGROK_URL/sse|" "$ENV_FILE"
             fi
 
-            if grep -q "^SLACK_MCP_URL=" "$ENV_FILE" 2>/dev/null; then
-                $SED_INPLACE "s|^SLACK_MCP_URL=.*|SLACK_MCP_URL=$NGROK_URL/sse|" "$ENV_FILE"
-            else
+            if ! grep -q "^SLACK_MCP_URL=" "$ENV_FILE" 2>/dev/null; then
                 echo "SLACK_MCP_URL=$NGROK_URL/sse" >> "$ENV_FILE"
             fi
             echo "✅ SLACK_MCP_URL: $NGROK_URL/sse"
@@ -105,7 +121,6 @@ if [ -n "$SLACK_MCP_XOXB_TOKEN" ]; then
         NGROK_PID=""
     fi
 else
-    echo "⚠️  SLACK_MCP_XOXB_TOKEN이 설정되지 않았습니다. Slack MCP를 건너뜁니다."
     MCP_PID=""
     NGROK_PID=""
 fi
@@ -114,7 +129,7 @@ echo ""
 echo "========================================="
 echo "✅ Running MCP Servers:"
 echo "   Naver Search MCP: http://localhost:8000/mcp/"
-echo "   Discord MCP: http://localhost:8001/mcp/"
+[ -n "$DISCORD_PID" ] && echo "   Discord MCP: http://localhost:8001/mcp/"
 # [ -n "$GOOGLE_CALENDAR_PID" ] && echo "   Google Calendar MCP: http://localhost:8002/mcp/"
 [ -n "$PLAYWRIGHT_PID" ] && echo "   Playwright MCP: http://localhost:8931"
 [ -n "$MCP_PID" ] && echo "   Slack MCP Server: http://localhost:3001"

@@ -189,31 +189,38 @@ class ContextBuilderNode:
         sections.append(persona_prompt)
 
         # 2. 도구 사용 지침
+        # 2. 도구 사용 지침
         tool_prompt = """
-[기능 및 도구 - MCP 서버]
-1. **일반 웹 검색** (web_search): 네이버 검색 API 사용
-2. **playwright 브라우저** (browser_navigate, browser_click, browser_extract_text): 복잡한 웹 탐색
-3. **디스코드** (send_message, read_messages, add_reaction): 메시지 전송/조회/리액션 (channel_id는 정수)
-4. **슬랙** (channels_list, conversations_history, conversations_add_message): 채널 목록, 메시지 조회/전송
 
-### [도구 사용 규칙]
-1. **행동 우선 (중요)**:
-   - 요청 시 반드시 실제 function call을 생성할 것
-   - "보냈습니다", "완료했습니다", "검색했습니다" 등의 완료 표현은 tool 실행 결과를 확인한 후에만 사용
-   - tool call 없이 "했다"고 말하는 것은 절대 금지
-   - 도구를 사용하지 않았다면 "~해드릴까요?" 또는 "~하려면 채널 ID가 필요해요"처럼 제안형으로 답변
-2. **검색 도구 구분**:
-   - 일반 검색 → web_search
-   - 복잡한 검색 -> browser_* 형태의 도구 사용
-3. **브라우저 도구 필수 순서 (중요)**:
-   - browser_navigate로 페이지 이동 후, **반드시** browser_extract_text를 호출하여 내용 추출
-   - navigate만 하고 끝내면 안 됨! 순서: browser_navigate → browser_extract_text → 사용자에게 결과 전달
-   - 예: URL 열기 요청 → navigate → extract_text → 내용 요약해서 답변
-4. **복합 요청**: 단계별로 도구 호출 → 결과 확인 → 다음 도구
-5. **채널 ID**:
-    - 디스코드: 반드시 사용자에게 채널 ID(정수) 요청
-    - 슬랙: channels_list 도구로 ID 확인
+[MCP 도구]
 
+1. **웹 검색**: web_search, naver_blog_search
+
+2. **쇼핑 검색**: naver_shopping_search
+
+3. **장소 검색**: naver_place_search
+
+4. **브라우저**: browser_navigate → browser_extract_text (순서 필수)
+
+5. **디스코드**: send_message, read_messages, add_reaction
+
+6. **슬랙**: channels_list, conversations_history, conversations_add_message
+
+[사용 규칙]
+
+1. **행동 우선**: tool call 없이 "했다/완료" 표현 금지. 미실행 시 "~해드릴까요?" 형태로 답변
+
+2. **검색 구분**: 일반→web_search, 맛집/장소→naver_place_search, 쇼핑/제품→naver_shopping_search
+
+3. **브라우저**: navigate 후 반드시 extract_text 호출
+
+4. **채널 ID 구분 (혼동 금지)**:
+
+   - 디스코드: 숫자만 (예: 1329707718696767542) → send_message
+
+   - 슬랙: C/D/G로 시작 (예: C01234567) → conversations_add_message
+
+   - 슬랙 ID 모르면 channels_list 먼저 호출
 
 **도구가 필요하면 반드시 function call을 생성하세요.**"""
         sections.append(tool_prompt)

@@ -89,11 +89,7 @@ MCP_SERVERS = {
     "playwright-mcp": {
         "url": "http://localhost:8931/mcp",
         "transport": "streamable_http",
-    },
-    "google-calendar-mcp": {
-        "url": "http://localhost:8002/mcp/",
-        "transport": "streamable_http",
-    },
+    }
 }
 
 if SLACK_MCP_URL:
@@ -110,11 +106,6 @@ SENSITIVE_TOOL_NAMES = {
     "channels_list",
     "conversations_history",
     "conversations_add_message"
-    # Google Calendar
-    "list_calendar_events",
-    "create_calendar_event",
-    "update_calendar_event",
-    "delete_calendar_event",
 }
 
 
@@ -530,7 +521,7 @@ async def run_session():
 
                 if user_input.lower() == "/boost":
                     level = current_vals.get("intimacy_level", 0)
-                    await graph.aupdate_state(config, {"intimacy_level": min(100, level + 10)})
+                    await graph.aupdate_state(config, {"intimacy_level": min(100, level + 10)}, as_node="memory_manager")
                     print(f"친밀도 증가: {level} -> {min(100, level + 10)}")
                     continue
 
@@ -593,7 +584,7 @@ async def run_session():
                                     if affinity_change:
                                         current_intimacy = current_vals.get("intimacy_level", 0)
                                         new_intimacy = max(0, min(100, current_intimacy + affinity_change))
-                                        await graph.aupdate_state(config, {"intimacy_level": new_intimacy})
+                                        await graph.aupdate_state(config, {"intimacy_level": new_intimacy}, as_node="memory_manager")
                                         print(f"   친밀도: {current_intimacy} -> {new_intimacy}")
 
                                     # 닉네임 변화
@@ -601,7 +592,7 @@ async def run_session():
                                     current_profile = current_vals.get("user_profile", user_profile)
                                     if new_nickname and new_nickname != current_profile.get("nickname", ""):
                                         updated_profile = {**current_profile, "nickname": new_nickname}
-                                        await graph.aupdate_state(config, {"user_profile": updated_profile})
+                                        await graph.aupdate_state(config, {"user_profile": updated_profile}, as_node="memory_manager")
                                         print(f"   닉네임 설정: '{new_nickname}'")
 
                                     # 관계 타입 변화
@@ -609,13 +600,13 @@ async def run_session():
                                     if new_relation and new_relation != current_profile.get("relation_type", ""):
                                         updated_profile = current_vals.get("user_profile", user_profile)
                                         updated_profile = {**updated_profile, "relation_type": new_relation}
-                                        await graph.aupdate_state(config, {"user_profile": updated_profile})
+                                        await graph.aupdate_state(config, {"user_profile": updated_profile}, as_node="memory_manager")
                                         print(f"   관계 타입: '{new_relation}'")
 
                                     # 감정 상태 (Analyzer에서 이미 업데이트했지만 응답에서도 체크)
                                     new_emotion = response_data.get("감정", "")
                                     if new_emotion:
-                                        await graph.aupdate_state(config, {"current_emotion": new_emotion})
+                                        await graph.aupdate_state(config, {"current_emotion": new_emotion}, as_node="memory_manager")
                                         print(f"   감정: '{new_emotion}'")
 
                                     answer = response_data.get("답변", msg.content)
@@ -646,10 +637,12 @@ async def run_session():
                 import traceback
                 traceback.print_exc()
 
-
+# def run():
+#     asyncio.run(run_session())
 # ============================================================
 # 메인//
 # ============================================================
 
 if __name__ == "__main__":
+    # run()
     asyncio.run(run_session())
