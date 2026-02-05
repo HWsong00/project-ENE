@@ -1,12 +1,13 @@
 """
 clova_mcp_gui.py - PySide6 GUI + LangGraph Clova Chatbot Integration
+(CLI 버전의 모든 정보처리 로직 포함)
 
 Features:
-- PySide6-based ENE ChatWindow for UI
-- LangGraph-based agent system with MCP tools
-- Analyzer + context_builder + agent workflow
-- HITL approval via QMessageBox instead of CLI input()
-- qasync for Qt + asyncio integration (single event loop)
+- AsyncSqliteSaver 기반 상태 관리 (CLI와 동일)
+- ChromaDB 장기 기억 (CLI와 동일)
+- 친밀도/닉네임/관계/감정 업데이트 (CLI와 동일)
+- HITL approval via QMessageBox
+- qasync for Qt + asyncio integration
 """
 
 import sys
@@ -21,7 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Qt 플러그인 경로 설정 (PySide6 import 전에 설정해야 함)
+# Qt 플러그인 경로 설정
 def setup_qt_plugin_path():
     try:
         import PySide6
@@ -42,7 +43,7 @@ from PySide6.QtWidgets import (QApplication, QWidget, QLabel, QMenu,
 from PySide6.QtCore import Qt, QTimer, QPoint
 from PySide6.QtGui import QPixmap
 
-# qasync for Qt + asyncio integration
+# qasync
 import qasync
 from qasync import QEventLoop, asyncSlot
 
@@ -51,7 +52,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # LangGraph/LangChain imports
 from langgraph.graph import StateGraph, START, END
-from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.prebuilt import ToolNode
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, ToolMessage
 
@@ -111,7 +112,11 @@ MCP_SERVERS = {
     "playwright-mcp": {
         "url": "http://localhost:8931/mcp",
         "transport": "streamable_http",
-    }
+    },
+    "google-calendar-mcp": {
+        "url": "http://localhost:8002/mcp/",
+        "transport": "streamable_http",
+    },
 }
 
 if SLACK_MCP_URL:
@@ -120,14 +125,19 @@ if SLACK_MCP_URL:
         "transport": "sse",
     }
 
-# Sensitive tool names (require HITL approval)
+# Sensitive tool names (CLI와 동일)
 SENSITIVE_TOOL_NAMES = {
     "send_message",
     "read_messages",
     "add_reaction",
     "channels_list",
     "conversations_history",
-    "conversations_add_message"
+    "conversations_add_message",
+    # Google Calendar
+    "list_calendar_events",
+    "create_calendar_event",
+    "update_calendar_event",
+    "delete_calendar_event",
 }
 
 
@@ -201,7 +211,7 @@ async def load_mcp_tools() -> tuple[List, List]:
 # ============================================================
 
 def route_after_agent(state: AgentState) -> str:
-    """Route after agent response"""
+    """Route after agent response (CLI와 동일)"""
     messages = state.get("messages", [])
 
     if not messages:
@@ -245,10 +255,9 @@ def create_graph_v3(
     analyzer_config=None,
     memory_config=None
 ):
-    """Create v3 graph with analyzer"""
+    """Create v3 graph with analyzer (CLI와 동일)"""
     all_tools = safe_tools + sensitive_tools
 
-    # Create node instances
     context_builder = ContextBuilderNode(
         retriever=retriever,
         persona_manager_cls=persona_manager_cls,
@@ -276,10 +285,8 @@ def create_graph_v3(
         config=memory_config
     )
 
-    # Build graph
     workflow = StateGraph(AgentState)
 
-    # Add nodes
     workflow.add_node("context_builder", context_builder)
     workflow.add_node("analyzer", analyzer)
     workflow.add_node("agent", agent)
@@ -287,7 +294,6 @@ def create_graph_v3(
     workflow.add_node("sensitive_tools", sensitive_tool_node)
     workflow.add_node("memory_manager", memory_manager)
 
-    # Edges
     workflow.add_edge(START, "analyzer")
     workflow.add_edge("analyzer", "context_builder")
     workflow.add_edge("context_builder", "agent")
@@ -306,7 +312,6 @@ def create_graph_v3(
     workflow.add_edge("sensitive_tools", "agent")
     workflow.add_edge("memory_manager", END)
 
-    # Compile with HITL interrupt
     compile_kwargs = {}
     if checkpointer:
         compile_kwargs["checkpointer"] = checkpointer
@@ -322,7 +327,7 @@ def create_graph_v3(
 # ============================================================
 
 async def create_agent_graph(checkpointer):
-    """Create v3 agent graph"""
+    """Create v3 agent graph (CLI와 동일)"""
     if not HAS_CLOVA or not API_KEY:
         raise ValueError("Clova API key not configured")
 
@@ -385,23 +390,25 @@ async def create_agent_graph(checkpointer):
 
 
 # ============================================================
-# Session Management
+# Session Management (CLI와 동일)
 # ============================================================
 
 def get_last_thread_id():
+    """CLI와 동일"""
     if os.path.exists("last_session.txt"):
         with open("last_session.txt", "r") as f:
             return f.read().strip()
-    return f"mcp_gui_session_{uuid.uuid4().hex[:8]}"
+    return "mcp_default_session"
 
 
 def save_last_thread_id(thread_id):
+    """CLI와 동일"""
     with open("last_session.txt", "w") as f:
         f.write(thread_id)
 
 
 # ============================================================
-# ChatWindow - GUI for Clova Agent (qasync version)
+# ChatWindow - GUI for Clova Agent
 # ============================================================
 
 class ChatWindow(QWidget):
@@ -410,26 +417,22 @@ class ChatWindow(QWidget):
         self.owner = owner
         self.graph = graph
         self.config = config
-        self.log_file = Path("chat_history.json")
 
-        # Current response state
         self.current_response = ""
         self.current_response_html = ""
         self.is_processing = False
 
-        # Session state
+        # CLI와 동일한 초기 프로필
         self.user_profile = {
             "nickname": "",
             "relation_type": "친한 친구",
             "first_meet_date": datetime.now().isoformat()
         }
 
-        # Always on top
         self.setWindowFlags(Qt.Window | Qt.WindowStaysOnTopHint)
         self.setWindowTitle("ENE와의 대화 (Clova Agent)")
         self.resize(400, 500)
 
-        # Layout
         layout = QVBoxLayout(self)
 
         self.chat_history = QTextEdit()
@@ -445,55 +448,54 @@ class ChatWindow(QWidget):
         self.send_btn.clicked.connect(self.on_send_clicked)
         layout.addWidget(self.send_btn)
 
-        # Load history
-        self.load_history()
+        # SQLite에서 히스토리 로드
+        asyncio.create_task(self.load_history_from_sqlite())
 
-    def load_history(self):
-        """Load chat history from file"""
-        if self.log_file.exists():
-            try:
-                with open(self.log_file, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    messages = data.get("messages", [])
-
-                    html_content = ""
-                    for msg in messages:
-                        role = msg.get("role", "")
-                        content = msg.get("content", "")
-                        if role == "user":
-                            html_content += f"<b>나:</b> {content}<br>"
-                        elif role == "assistant":
-                            html_content += f"<span style='color: #0078d7;'><b>ENE:</b></span> {content}<br><br>"
-
-                    self.chat_history.setHtml(html_content)
-                    self.chat_history.verticalScrollBar().setValue(
-                        self.chat_history.verticalScrollBar().maximum()
-                    )
-                    print(f"[DEBUG] Chat history loaded: {len(messages)} messages")
-            except Exception as e:
-                print(f"[ERROR] Failed to load history: {e}")
-
-    def save_history(self, user_msg, assistant_msg):
-        """Save chat history to file"""
+    async def load_history_from_sqlite(self):
+        """SQLite에서 대화 히스토리 로드 (CLI 방식)"""
         try:
-            existing_data = {"messages": [], "settings": {}}
-            if self.log_file.exists():
-                with open(self.log_file, "r", encoding="utf-8") as f:
-                    existing_data = json.load(f)
+            current = await self.graph.aget_state(self.config)
+            if not current or not current.values:
+                print("[DEBUG] No previous session found")
+                return
 
-            existing_data["messages"].extend([
-                {"role": "user", "content": user_msg},
-                {"role": "assistant", "content": assistant_msg}
-            ])
+            messages = current.values.get("messages", [])
+            
+            if not messages:
+                print("[DEBUG] No messages in session")
+                return
 
-            with open(self.log_file, "w", encoding="utf-8") as f:
-                json.dump(existing_data, f, ensure_ascii=False, indent=2)
-            print("[DEBUG] Chat history saved")
+            html_content = ""
+            for msg in messages:
+                if isinstance(msg, HumanMessage):
+                    content = msg.content
+                    html_content += f"<b>나:</b> {content}<br>"
+                elif isinstance(msg, AIMessage):
+                    if not msg.tool_calls:  # 도구 호출 메시지는 제외
+                        content = msg.content
+                        # CLI와 동일한 JSON 파싱
+                        try:
+                            json_match = re.search(r'\{[^{}]*"답변"[^{}]*\}', content)
+                            if json_match:
+                                response_data = json.loads(json_match.group())
+                                content = response_data.get("답변", content)
+                        except:
+                            pass
+                        
+                        html_content += f"<span style='color: #0078d7;'><b>ENE:</b></span> {content}<br><br>"
+
+            self.chat_history.setHtml(html_content)
+            self.chat_history.verticalScrollBar().setValue(
+                self.chat_history.verticalScrollBar().maximum()
+            )
+            print(f"[DEBUG] Chat history loaded from SQLite: {len(messages)} messages")
         except Exception as e:
-            print(f"[ERROR] Failed to save history: {e}")
+            print(f"[ERROR] Failed to load history from SQLite: {e}")
+            import traceback
+            traceback.print_exc()
 
     def append_system_message(self, text):
-        """Append system message to chat"""
+        """시스템 메시지 추가"""
         current_html = self.chat_history.toHtml()
         new_html = current_html + f"<span style='color: gray;'>[시스템] {text}</span><br><br>"
         self.chat_history.setHtml(new_html)
@@ -502,26 +504,25 @@ class ChatWindow(QWidget):
         )
 
     def on_send_clicked(self):
-        """Handle send button click - start async task"""
+        """전송 버튼 클릭 핸들러"""
         if self.is_processing:
             return
         msg = self.input_field.text().strip()
         if not msg:
             return
-        # Create async task
         asyncio.create_task(self.send_message(msg))
 
     async def send_message(self, msg: str):
-        """Send message and get response (async)"""
+        """메시지 전송 및 응답 처리"""
         print(f"[DEBUG] Sending message: {msg}")
 
-        # Check for commands
+        # CLI와 동일한 명령어 처리
         if msg.startswith("/"):
             self.input_field.clear()
             await self.handle_command(msg)
             return
 
-        # Update UI
+        # UI 업데이트
         current_html = self.chat_history.toHtml()
         user_html = f"<b>나:</b> {msg}<br>"
         ene_header = f"<span style='color: #0078d7;'><b>ENE:</b></span> "
@@ -532,7 +533,6 @@ class ChatWindow(QWidget):
             self.chat_history.verticalScrollBar().maximum()
         )
 
-        # Disable input
         self.input_field.clear()
         self.input_field.setEnabled(False)
         self.send_btn.setEnabled(False)
@@ -541,13 +541,11 @@ class ChatWindow(QWidget):
         self.current_response_html = new_html
         self.user_message = msg
 
-        # Start animation
         self.owner.start_happy_animation()
 
         try:
-            # Execute graph
             result = await self.execute_graph_with_hitl(msg)
-            self.on_response_finished(result)
+            await self.on_response_finished(result)
         except Exception as e:
             print(f"[ERROR] Graph execution failed: {e}")
             import traceback
@@ -555,7 +553,7 @@ class ChatWindow(QWidget):
             self.on_error(str(e))
 
     async def handle_command(self, command: str):
-        """Handle special commands"""
+        """CLI와 동일한 명령어 처리"""
         if command == "/quit":
             self.append_system_message("안녕히 가세요!")
             self.close()
@@ -582,17 +580,24 @@ class ChatWindow(QWidget):
 
             await self.graph.aupdate_state(
                 self.config,
-                {"intimacy_level": new_level},
-                as_node="memory_manager"
+                {"intimacy_level": new_level}
             )
             self.append_system_message(f"친밀도 증가: {level} -> {new_level}")
             return
 
         if command == "/reset":
-            new_id = f"mcp_gui_session_{uuid.uuid4().hex[:8]}"
+            new_id = f"mcp_session_v3_{uuid.uuid4().hex[:8]}"
             self.config["configurable"]["thread_id"] = new_id
             save_last_thread_id(new_id)
-            self.user_profile = {"nickname": "", "relation_type": "친한 친구"}
+            self.user_profile = {
+                "nickname": "", 
+                "relation_type": "친한 친구",
+                "first_meet_date": datetime.now().isoformat()
+            }
+            
+            # 화면 초기화
+            self.chat_history.clear()
+            
             self.append_system_message(f"✨ 새 세션 시작: {new_id}")
             return
 
@@ -608,8 +613,7 @@ class ChatWindow(QWidget):
         self.append_system_message(f"알 수 없는 명령어: {command}")
 
     async def execute_graph_with_hitl(self, message: str) -> dict:
-        """Execute graph with HITL approval handling"""
-        # Get current state
+        """CLI와 동일한 HITL 처리"""
         current = await self.graph.aget_state(self.config)
         current_vals = current.values if current.values else {}
 
@@ -633,15 +637,12 @@ class ChatWindow(QWidget):
                         if "messages" in output and output["messages"]:
                             last_msg = output["messages"][-1]
 
-                            # Check for tool calls
                             if hasattr(last_msg, "tool_calls") and last_msg.tool_calls:
                                 tool_names = [tc["name"] for tc in last_msg.tool_calls]
 
-                                # Request approval for sensitive tools
                                 if any(name in SENSITIVE_TOOL_NAMES for name in tool_names):
                                     print("\n[HITL] Sensitive tool approval requested")
 
-                                    # Show dialog (blocks but Qt event loop continues)
                                     approved = self.show_approval_dialog(last_msg.tool_calls)
 
                                     if not approved:
@@ -649,7 +650,7 @@ class ChatWindow(QWidget):
                                         rejection_msgs = [
                                             ToolMessage(
                                                 tool_call_id=tc['id'],
-                                                content="사용자가 이 작업을 거부했습니다."
+                                                content="사용자가 이 작업을 거부했습니다. 다른 대안을 제시하거나 거부 사실을 알리세요."
                                             ) for tc in last_msg.tool_calls
                                         ]
                                         await self.graph.aupdate_state(
@@ -666,7 +667,6 @@ class ChatWindow(QWidget):
             if should_break_execution:
                 break
 
-            # Check completion
             current_state = await self.graph.aget_state(self.config)
             if not current_state.next:
                 return current_state.values
@@ -674,7 +674,7 @@ class ChatWindow(QWidget):
             current_inputs = None
 
     def show_approval_dialog(self, tool_calls) -> bool:
-        """Show HITL approval dialog"""
+        """HITL 승인 다이얼로그"""
         tool_info = "\n".join([
             f"🛠️  {tc['name']}\n   매개변수: {tc['args']}"
             for tc in tool_calls
@@ -690,27 +690,67 @@ class ChatWindow(QWidget):
 
         return reply == QMessageBox.Yes
 
-    def on_response_finished(self, result: dict):
-        """Handle graph execution completion"""
+    async def on_response_finished(self, result: dict):
+        """✅ CLI와 완전히 동일한 응답 처리"""
         print("[DEBUG] Response finished")
 
-        # Extract answer from result
+        # CLI와 동일한 current state 가져오기
+        current = await self.graph.aget_state(self.config)
+        current_vals = current.values if current.values else {}
+
         answer = ""
         if result and result.get("messages"):
             for msg in reversed(result["messages"]):
                 if isinstance(msg, AIMessage) and msg.content:
                     try:
-                        # Parse JSON response format
+                        # CLI와 동일한 JSON 파싱
                         json_match = re.search(r'\{[^{}]*"답변"[^{}]*\}', msg.content)
                         if json_match:
                             response_data = json.loads(json_match.group())
                             answer = response_data.get("답변", msg.content)
 
-                            # Handle intimacy change
+                            # ✅ 호감도 변화 (CLI와 동일)
                             affinity_change = response_data.get("호감도변화", 0)
                             if affinity_change:
-                                # Update intimacy asynchronously
-                                asyncio.create_task(self.update_intimacy(affinity_change))
+                                current_intimacy = current_vals.get("intimacy_level", 0)
+                                new_intimacy = max(0, min(100, current_intimacy + affinity_change))
+                                await self.graph.aupdate_state(
+                                    self.config,
+                                    {"intimacy_level": new_intimacy}
+                                )
+                                print(f"   친밀도: {current_intimacy} -> {new_intimacy}")
+
+                            # ✅ 닉네임 변화 (CLI와 동일)
+                            new_nickname = response_data.get("nickname", "")
+                            current_profile = current_vals.get("user_profile", self.user_profile)
+                            if new_nickname and new_nickname != current_profile.get("nickname", ""):
+                                updated_profile = {**current_profile, "nickname": new_nickname}
+                                await self.graph.aupdate_state(
+                                    self.config,
+                                    {"user_profile": updated_profile}
+                                )
+                                print(f"   닉네임 설정: '{new_nickname}'")
+
+                            # ✅ 관계 타입 변화 (CLI와 동일)
+                            new_relation = response_data.get("relation", "")
+                            if new_relation and new_relation != current_profile.get("relation_type", ""):
+                                updated_profile = current_vals.get("user_profile", self.user_profile)
+                                updated_profile = {**updated_profile, "relation_type": new_relation}
+                                await self.graph.aupdate_state(
+                                    self.config,
+                                    {"user_profile": updated_profile}
+                                )
+                                print(f"   관계 타입: '{new_relation}'")
+
+                            # ✅ 감정 상태 (CLI와 동일)
+                            new_emotion = response_data.get("감정", "")
+                            if new_emotion:
+                                await self.graph.aupdate_state(
+                                    self.config,
+                                    {"current_emotion": new_emotion}
+                                )
+                                print(f"   감정: '{new_emotion}'")
+
                         else:
                             if not msg.tool_calls:
                                 answer = msg.content
@@ -722,7 +762,7 @@ class ChatWindow(QWidget):
         if not answer:
             answer = "(응답 없음)"
 
-        # Update UI
+        # UI 업데이트
         escaped_answer = answer.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('\n', '<br>')
         self.current_response_html += escaped_answer + "<br><br>"
         self.chat_history.setHtml(self.current_response_html)
@@ -730,37 +770,25 @@ class ChatWindow(QWidget):
             self.chat_history.verticalScrollBar().maximum()
         )
 
-        # Save history
-        self.save_history(self.user_message, answer)
+        # CLI와 동일한 메타데이터 출력
+        metadata = result.get("context_metadata", {})
+        if metadata.get("memories_found", 0) > 0:
+            print(f"   ({metadata['memories_found']}개의 관련 기억 활용됨)")
 
-        # Re-enable input
+        emotion = result.get("current_emotion", "")
+        if emotion:
+            print(f"   [Analyzer] 현재 감정: {emotion}")
+
+        # 입력 필드 재활성화
         self.input_field.setEnabled(True)
         self.send_btn.setEnabled(True)
         self.input_field.setFocus()
         self.is_processing = False
 
-        # Stop animation
         self.owner.stop_animation()
 
-    async def update_intimacy(self, change: int):
-        """Update intimacy level asynchronously"""
-        try:
-            current = await self.graph.aget_state(self.config)
-            current_vals = current.values if current.values else {}
-            current_intimacy = current_vals.get("intimacy_level", 0)
-            new_intimacy = max(0, min(100, current_intimacy + change))
-
-            await self.graph.aupdate_state(
-                self.config,
-                {"intimacy_level": new_intimacy},
-                as_node="memory_manager"
-            )
-            print(f"[DEBUG] Intimacy: {current_intimacy} -> {new_intimacy}")
-        except Exception as e:
-            print(f"[ERROR] Failed to update intimacy: {e}")
-
     def on_error(self, error_msg: str):
-        """Handle error"""
+        """에러 처리"""
         print(f"[ERROR] {error_msg}")
 
         error_html = self.current_response_html + f"<span style='color: red;'>[오류: {error_msg}]</span><br><br>"
@@ -771,11 +799,10 @@ class ChatWindow(QWidget):
         self.input_field.setFocus()
         self.is_processing = False
 
-        # Stop animation
         self.owner.stop_animation()
 
     def closeEvent(self, event):
-        """Clean up on close"""
+        """종료 시 정리"""
         self.owner.stop_animation()
         event.accept()
 
@@ -821,7 +848,7 @@ class SetWindow(QWidget):
             print(f"[DEBUG] Character change: {self.owner.current_character} -> {selected_char}")
             self.owner.current_character = selected_char
             self.owner.load_assets()
-            self.owner.save_settings()
+            self.owner.save_character_preference()
 
         self.close()
 
@@ -839,7 +866,7 @@ class ENE(QWidget):
         self.init_window_settings()
         self.asset_path = Path("assets")
         self.current_character = "koishi"
-        self.settings_file = Path("chat_history.json")
+        self.character_pref_file = Path("character_preference.txt")
 
         self.current_frame = 0
         self.is_dragging = False
@@ -847,7 +874,6 @@ class ENE(QWidget):
         self.chat_window = None
         self.settings_window = None
 
-        # Animation state
         self.is_animating = False
         self.animation_timer = QTimer(self)
         self.animation_timer.timeout.connect(self.update_animation)
@@ -856,36 +882,29 @@ class ENE(QWidget):
         self.img_label.setAlignment(Qt.AlignCenter)
         self.frames = {"idle": None, "happy": []}
 
-        self.load_settings()
+        self.load_character_preference()
         self.load_assets()
         self.init_position()
 
-    def load_settings(self):
-        if self.settings_file.exists():
+    def load_character_preference(self):
+        """캐릭터 설정 로드"""
+        if self.character_pref_file.exists():
             try:
-                with open(self.settings_file, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    settings = data.get("settings", {})
-                    self.current_character = settings.get("character", "koishi")
+                with open(self.character_pref_file, "r", encoding="utf-8") as f:
+                    self.current_character = f.read().strip() or "koishi"
                     print(f"[DEBUG] Character loaded: {self.current_character}")
             except Exception as e:
-                print(f"[ERROR] Failed to load settings: {e}")
+                print(f"[ERROR] Failed to load character preference: {e}")
                 self.current_character = "koishi"
 
-    def save_settings(self):
+    def save_character_preference(self):
+        """캐릭터 설정 저장"""
         try:
-            existing_data = {"messages": [], "settings": {}}
-            if self.settings_file.exists():
-                with open(self.settings_file, "r", encoding="utf-8") as f:
-                    existing_data = json.load(f)
-
-            existing_data["settings"] = {"character": self.current_character}
-
-            with open(self.settings_file, "w", encoding="utf-8") as f:
-                json.dump(existing_data, f, ensure_ascii=False, indent=2)
-            print(f"[DEBUG] Settings saved: {self.current_character}")
+            with open(self.character_pref_file, "w", encoding="utf-8") as f:
+                f.write(self.current_character)
+            print(f"[DEBUG] Character saved: {self.current_character}")
         except Exception as e:
-            print(f"[ERROR] Failed to save settings: {e}")
+            print(f"[ERROR] Failed to save character preference: {e}")
 
     def open_settings(self):
         if self.settings_window is None:
@@ -919,7 +938,6 @@ class ENE(QWidget):
         try:
             self.frames = {"idle": None, "happy": []}
 
-            # Load idle image
             idle_path = self.asset_path / self.current_character / "happy" / "frame_000.png"
             if idle_path.exists():
                 pix = QPixmap(str(idle_path))
@@ -932,7 +950,6 @@ class ENE(QWidget):
             else:
                 raise FileNotFoundError(f"{idle_path} not found")
 
-            # Load animation frames
             for i in range(16):
                 frame_path = self.asset_path / self.current_character / "happy" / f"frame_{i:03d}.png"
                 if frame_path.exists():
@@ -1045,66 +1062,68 @@ class ENE(QWidget):
             self.open_chat_interface()
         elif action == set_act:
             self.open_settings()
-        elif action == quit_act:
-            QApplication.instance().quit()
+        if action == quit_act:
+            if self.chat_window:
+                self.chat_window.close()
+            if self.settings_window:
+                self.settings_window.close()
+            self.close()
 
 
 # ============================================================
-# Main Entry Point (qasync version)
+# Main Entry Point (CLI와 동일한 SQLite 초기화)
 # ============================================================
 
 async def async_main(app, loop):
-    """Async main function"""
+    """CLI와 동일한 SQLite 초기화"""
     print("\n" + "=" * 60)
     print("  ENE Desktop with Clova MCP Agent v3")
-    print("  PySide6 GUI + LangGraph + qasync")
+    print("  PySide6 GUI + LangGraph + AsyncSqliteSaver")
     print("=" * 60 + "\n")
 
-    # Initialize checkpointer and graph
-    try:
-        checkpointer = MemorySaver()  # 메모리 기반 (스레드 안전)
-        graph = await create_agent_graph(checkpointer)
-    except Exception as e:
-        print(f"[ERROR] Failed to initialize graph: {e}")
-        import traceback
-        traceback.print_exc()
-        return
+    # CLI와 동일한 AsyncSqliteSaver 사용
+    async with AsyncSqliteSaver.from_conn_string("persona_mcp_v3.sqlite") as checkpointer:
+        try:
+            graph = await create_agent_graph(checkpointer)
+            
+            # CLI와 동일한 thread_id 관리
+            thread_id = get_last_thread_id()
+            save_last_thread_id(thread_id)
 
-    # Get or create thread ID
-    thread_id = get_last_thread_id()
-    save_last_thread_id(thread_id)
+            config = {
+                "configurable": {
+                    "thread_id": thread_id
+                }
+            }
 
-    config = {
-        "configurable": {
-            "thread_id": thread_id
-        }
-    }
+            print(f"[Init] Session thread ID: {thread_id}\n")
 
-    print(f"[Init] Session thread ID: {thread_id}\n")
+            # ENE 위젯 생성 및 표시
+            ene = ENE(graph=graph, config=config)
+            ene.show()
 
-    # Create and show ENE widget
-    ene = ENE(graph=graph, config=config)
-    ene.show()
-
-    # Keep running until app quits
-    while True:
-        await asyncio.sleep(0.1)
-        if not app.topLevelWidgets():
-            break
+            # 앱 종료까지 실행
+            while True:
+                await asyncio.sleep(0.1)
+                if not app.topLevelWidgets():
+                    break
+                    
+        except Exception as e:
+            print(f"[ERROR] Failed to initialize: {e}")
+            import traceback
+            traceback.print_exc()
+            return
 
 
 def main():
     """Main application entry point"""
-    # Create Qt application
     app = QApplication.instance() or QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("ENE Desktop with Clova Agent")
 
-    # Create qasync event loop
     loop = QEventLoop(app)
     asyncio.set_event_loop(loop)
 
-    # Run async main
     with loop:
         loop.run_until_complete(async_main(app, loop))
 
