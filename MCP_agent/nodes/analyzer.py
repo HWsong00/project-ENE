@@ -94,7 +94,7 @@ class AnalyzerNode:
 
         except Exception:
             # 분석 실패 시 기본값
-            return {"current_emotion": "평온"}
+            return {"current_emotion": "basic"}
 
     def _build_analysis_prompt(self) -> str:
         """분석 프롬프트 생성"""
@@ -107,7 +107,7 @@ class AnalyzerNode:
 - 한 번의 분석에서 변화 폭은 -{self.config.max_intimacy_change} ~ +{self.config.max_intimacy_change} 이내
 
 [결과 항목]
-1. mood: 현재 당신(AI)이 느끼는 감정 (예: 고마움, 당황함, 친근함, 거리감)
+1. mood: 현재 당신(AI)이 느끼는 상태. 다음 7가지 중 하나로만 답변 (basic, angry, busy, happy, love, pouting, sad)
 2. intimacy_change: 호감도 변화량 (-{self.config.max_intimacy_change} ~ +{self.config.max_intimacy_change})
 3. reason: 그 감정을 느끼게 된 이유 (간단히)
 4. new_nickname: 사용자가 제안한 호칭 (없으면 null)
@@ -125,7 +125,7 @@ class AnalyzerNode:
         updates = {}
 
         # 1. 감정 상태
-        mood = analysis.get("mood", "평온")
+        mood = analysis.get("mood", "basic")
         updates["current_emotion"] = mood
 
         # 2. 호감도 변화

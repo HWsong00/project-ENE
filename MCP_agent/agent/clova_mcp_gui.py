@@ -22,7 +22,7 @@ from typing import List, Dict, Optional
 from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
-
+import pathlib
 # Qt 플러그인 경로 설정
 def setup_qt_plugin_path():
     try:
@@ -510,7 +510,7 @@ class ChatWindow(QWidget):
         self.current_response_html = new_html
         self.user_message = msg
 
-        self.owner.start_happy_animation()
+        self.owner.start_emotion_animation("busy")
 
         try:
             result = await self.execute_graph_with_hitl(msg)
@@ -724,6 +724,8 @@ class ChatWindow(QWidget):
                             
                             # ✅ 답변 콘솔 출력 (CLI와 동일)
                             print(answer)
+                            detected_emotion = result.get("current_emotion", "basic")
+                            self.owner.start_emotion_animation(detected_emotion)
 
                         else:
                             if not msg.tool_calls:
@@ -763,7 +765,7 @@ class ChatWindow(QWidget):
         self.input_field.setFocus()
         self.is_processing = False
 
-        self.owner.stop_animation()
+        # self.owner.stop_animation()
 
     def on_error(self, error_msg: str):
         """에러 처리"""
@@ -781,7 +783,7 @@ class ChatWindow(QWidget):
 
     def closeEvent(self, event):
         """종료 시 정리"""
-        self.owner.stop_animation()
+        self.owner.start_emotion_animation("basic")
         event.accept()
 
 
@@ -841,12 +843,14 @@ class ENE(QWidget):
         self.graph = graph
         self.config = config
 
-        self.init_window_settings()
+        self.init_window_settings()        
+        self.base_dir = pathlib.Path(__file__).parent.resolve()
         self.asset_path = Path("assets")
         self.current_character = "koishi"
         self.character_pref_file = Path("character_preference.txt")
 
         self.current_frame = 0
+        self.repeat_count = 0
         self.is_dragging = False
         self.drag_position = QPoint()
         self.chat_window = None
@@ -858,12 +862,11 @@ class ENE(QWidget):
 
         self.img_label = QLabel(self)
         self.img_label.setAlignment(Qt.AlignCenter)
-        self.frames = {"idle": None, "happy": []}
+        self.frames = {"idle": None, "happy": [], "sad":[], "angry":[], "pouting":[], "love":[], "busy":[], "basic":[]}
 
         self.load_character_preference()
         self.load_assets()
         self.init_position()
-
     def load_character_preference(self):
         """캐릭터 설정 로드"""
         if self.character_pref_file.exists():
@@ -913,10 +916,11 @@ class ENE(QWidget):
         self.setContentsMargins(0, 0, 0, 0)
 
     def load_assets(self):
+        emo_list = ["happy", "sad", "angry", "pouting", "love", "busy", "basic"]
         try:
-            self.frames = {"idle": None, "happy": []}
+            self.frames = {"idle": None, "happy": [], "sad":[], "angry":[], "pouting":[], "love":[], "busy":[], "basic":[]}
 
-            idle_path = self.asset_path / self.current_character / "happy" / "frame_000.png"
+            idle_path = self.base_dir / self.asset_path / self.current_character / "basic" / "frame_000.png"
             if idle_path.exists():
                 pix = QPixmap(str(idle_path))
                 if not pix.isNull():
@@ -927,15 +931,16 @@ class ENE(QWidget):
                     raise FileNotFoundError(f"Failed to load idle: {idle_path}")
             else:
                 raise FileNotFoundError(f"{idle_path} not found")
-
-            for i in range(16):
-                frame_path = self.asset_path / self.current_character / "happy" / f"frame_{i:03d}.png"
-                if frame_path.exists():
-                    pix = QPixmap(str(frame_path))
-                    if not pix.isNull():
-                        pix = pix.scaled(pix.width() // 2, pix.height() // 2,
-                                        Qt.KeepAspectRatio, Qt.SmoothTransformation)
-                        self.frames["happy"].append(pix)
+            for emo in emo_list:
+                if emo == "idel" : continue
+                for i in range(16):
+                    frame_path = self.base_dir / self.asset_path / self.current_character / emo / f"frame_{i:03d}.png"
+                    if frame_path.exists():
+                        pix = QPixmap(str(frame_path))
+                        if not pix.isNull():
+                            pix = pix.scaled(pix.width() // 2, pix.height() // 2,
+                                            Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                            self.frames[emo].append(pix)
 
             if self.frames["idle"]:
                 self.img_label.setPixmap(self.frames["idle"])
@@ -954,19 +959,68 @@ class ENE(QWidget):
         center_y = screen.height() - self.height() // 2 - 50
         self.move(center_x - self.width() // 2, center_y - self.height() // 2)
 
-    def start_happy_animation(self):
-        if not self.is_animating and self.frames["happy"]:
-            print("[DEBUG] Starting happy animation")
-            self.is_animating = True
-            self.current_frame = 0
-            self.animation_timer.start(125)
+    def start_emotion_animation(self, emotion_text):
+        self.repeat_count = 0
+        try:
+            target_emotion = emotion_text
+            if target_emotion in self.frames and self.frames[target_emotion]:
+                self.is_animating = True
+                self.current_frame = 0
+                self.current_emotion_target = target_emotion
+                if not self.animation_timer.isActive():
+                    self.animation_timer.start(175)
+                self.animation_timer.start(175)
+        except:
+            target_emotion = "basic"
+            if target_emotion in self.frames and self.frames[target_emotion]:
+                self.is_animating = True
+                self.current_frame = 0
+                self.current_emotion_target = target_emotion
+                if not self.animation_timer.isActive():
+                    self.animation_timer.start(175)
+                self.animation_timer.start(175)
+
+
+        # if not self.is_animating and self.frames["happy"]:
+        #     print("[DEBUG] Starting happy animation")
+        #     self.is_animating = True
+        #     self.current_frame = 0
+        #     self.animation_timer.start(150)
 
     def update_animation(self):
-        if self.frames["happy"] and self.current_frame < len(self.frames["happy"]):
-            self.img_label.setPixmap(self.frames["happy"][self.current_frame])
-            self.current_frame += 1
+        target = getattr(self, "current_emotion_target", "basic")
+        frames = self.frames.get(target, [])
+
+        if not frames:
+            return
+
+        # 다음 프레임으로 넘기되, 리스트 길이를 넘어가면 다시 0으로 (무한 루프)
+        self.current_frame = (self.current_frame + 1) % len(frames)
+        self.img_label.setPixmap(frames[self.current_frame])
+        next_frame = self.current_frame + 1
+
+        if next_frame < len(frames):
+            self.current_frame = next_frame
         else:
-            self.stop_animation()
+            # 한 사이클 완료!
+            if target == "busy" or target == "basic":
+                # 얘네는 원래대로 무한 반복
+                self.current_frame = 0
+            else:
+                # ✅ 일반 감정(happy, sad 등)일 경우
+                self.repeat_count += 1
+                
+                if self.repeat_count < 3:
+                    # 3번 미만으로 돌았으면 다시 처음부터
+                    self.current_frame = 0
+                    print(f"[DEBUG] {target} 반복 중... ({self.repeat_count}/3)")
+                else:
+                    # 3번 다 돌았으면 basic으로 복귀
+                    print(f"[DEBUG] {target} 3회 반복 완료. basic으로 돌아갑니다.")
+                    self.start_emotion_animation("basic")
+
+
+
 
     def stop_animation(self):
         if self.is_animating:
