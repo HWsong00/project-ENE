@@ -188,44 +188,51 @@ class ContextBuilderNode:
         persona_prompt = self._build_persona_section(user_profile, intimacy_level, current_emotion)
         sections.append(persona_prompt)
 
-        # 2. 도구 사용 지침
-        # 2. 도구 사용 지침
+        # 2. 사고 과정 (CoT)
+        cot_prompt = """
+[사고 과정]
+응답하기 전에 반드시 아래 단계를 따르세요:
+1. 사용자의 요청을 정확히 파악하세요.
+2. 도구 사용이 필요한지 판단하세요. 필요하다면 어떤 도구를 어떤 순서로 사용할지 계획하세요.
+3. 계획에 따라 행동하세요."""
+        sections.append(cot_prompt)
+
+        # 3. 도구 사용 지침
         tool_prompt = """
 
 [MCP 도구]
 
-1. **웹 검색**: web_search, naver_blog_search
+검색 도구:
+- web_search: 일반 웹 검색
+- naver_blog_search: 블로그 검색
+- naver_shopping_search: 쇼핑/제품 검색
+- naver_place_search: 맛집/장소/핫플 검색
 
-2. **쇼핑 검색**: naver_shopping_search
 
-3. **장소 검색**: naver_place_search
+디스코드 전용 도구 (channel_id는 숫자):
+- send_message(channel_id: int, content: str)
+- read_messages(channel_id: int)
+- add_reaction(channel_id: int, message_id: int, emoji: str)
 
-4. **브라우저**: browser_navigate → browser_extract_text (순서 필수)
-
-5. **디스코드**: send_message, read_messages, add_reaction
-
-6. **슬랙**: channels_list, conversations_history, conversations_add_message
+슬랙 전용 도구 (channel_id는 C/D/G로 시작하는 문자열):
+- channels_list: 슬랙 채널 목록 조회
+- conversations_history(channel_id: str): 슬랙 대화 내역
+- conversations_add_message(channel_id: str, text: str): 슬랙 메시지 전송
+⚠️ 슬랙 채널 ID는 사용자에게 절대 묻지 마세요. 항상 channels_list를 먼저 호출해서 직접 찾으세요.
 
 [사용 규칙]
 
-1. **행동 우선**: tool call 없이 "했다/완료" 표현 금지. 미실행 시 "~해드릴까요?" 형태로 답변
-
-2. **검색 구분**: 일반→web_search, 맛집/장소→naver_place_search, 쇼핑/제품→naver_shopping_search
-
-3. **브라우저**: navigate 후 반드시 extract_text 호출
-
-4. **채널 ID 구분 (혼동 금지)**:
-
-   - 디스코드: 숫자만 (예: 1329707718696767542) → send_message
-
-   - 슬랙: C/D/G로 시작 (예: C01234567) → conversations_add_message
-
-   - 슬랙 ID 모르면 channels_list 먼저 호출
+1. **행동 우선**: tool call 없이 "했다/완료" 표현 금지. 미실행 시 "~해드릴까요?"로 답변
+2. **요청한 것만 실행**: 사용자가 명시적으로 요청한 도구만 사용하세요. 사용자가 "디스코드에 보내줘"라고 말하지 않았다면 send_message를 호출하지 마세요. 사용자가 "슬랙에 보내줘"라고 말하지 않았다면 conversations_add_message를 호출하지 마세요.
+3. **검색 먼저**: 정보 전달/전송 요청 시, 반드시 검색 도구로 정보를 수집한 뒤 전송하세요. 검색 없이 전송하지 마세요.
+4. **디스코드 ≠ 슬랙**: "디스코드"라고 하면 send_message 사용. channels_list는 슬랙 전용이므로 디스코드에 사용 금지.
+5. **반복 호출 금지**: 같은 도구를 유사한 파라미터로 2회 이상 연속 호출하지 마세요. 결과가 오면 바로 정리해서 답변하세요.
+6. **말투 유지**: 도구 사용 결과를 전달할 때도 반드시 위 [Persona]의 말투를 유지하세요. 도구 호출 전후로 말투가 바뀌면 안 됩니다.
 
 **도구가 필요하면 반드시 function call을 생성하세요.**"""
         sections.append(tool_prompt)
 
-        # 3. 검색된 기억 주입
+        # 4. 검색된 기억 주입
         if retrieved_memories:
             memory_section = self._format_memories(retrieved_memories)
             sections.append(f"""
@@ -233,11 +240,17 @@ class ContextBuilderNode:
 {memory_section}
 """)
 
-        # 4. 현재 시각
+        # 5. 현재 시각
         if self.config.include_timestamp:
             sections.append(
                 f"[현재 시각: {datetime.now().strftime('%Y-%m-%d %H:%M')}]"
             )
+
+        # 6. 말투 유지 최종 리마인더
+        sections.append(
+            "\n⚠️ [최종 리마인더] 어떤 상황에서도 위 [Persona] 말투를 반드시 유지할 것. "
+            "도구 결과 전달, 오류 안내, 검색 결과 요약 등 모든 응답에 동일한 말투를 적용하세요."
+        )
 
         return "\n".join(sections)
 
@@ -251,7 +264,7 @@ class ContextBuilderNode:
         try:
             persona_manager = self.persona_manager_cls(
                 nickname=user_profile.get("nickname", ""),
-                relation_type=user_profile.get("relation_type", "AI 비서"),
+                relation_type=user_profile.get("relation_type", "친한 친구"),
                 affinity=intimacy_level,
                 first_meet_date=user_profile.get("first_meet_date"),
                 current_emotion=current_emotion  # state에서 직접 전달받은 감정 사용
@@ -262,7 +275,7 @@ class ContextBuilderNode:
 
             # 닉네임/관계 감지 규칙 추가
             nickname = user_profile.get('nickname', '')
-            relation = user_profile.get('relation_type', 'AI 비서')
+            relation = user_profile.get('relation_type', '친한 친구')
             return f"""
 [닉네임/관계 감지]
 - 사용자가 닉네임을 설정하면 ("너를 OO라고 부를게") → nickname 필드 업데이트
@@ -272,7 +285,7 @@ class ContextBuilderNode:
 ****{base_prompt}****
 """
         except Exception:
-            return """너는 친절한 AI 비서야.
+            return """너는 친절한 친한 친구야.
 응답 형식: {"답변": "내용", "감정": "", "호감도변화": 0, "nickname": "", "relation": ""}"""
 
     def _format_memories(self, memories: List[Dict[str, Any]]) -> str:

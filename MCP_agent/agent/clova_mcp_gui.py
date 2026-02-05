@@ -1,13 +1,14 @@
 """
 clova_mcp_gui.py - PySide6 GUI + LangGraph Clova Chatbot Integration
-(CLI 버전의 모든 정보처리 로직 포함)
+(AsyncSqliteSaver 사용 - CLI와 완전히 동일한 기능)
 
 Features:
-- AsyncSqliteSaver 기반 상태 관리 (CLI와 동일)
+- AsyncSqliteSaver 기반 상태 관리 (CLI와 동일한 SQLite 파일 공유)
 - ChromaDB 장기 기억 (CLI와 동일)
 - 친밀도/닉네임/관계/감정 업데이트 (CLI와 동일)
 - HITL approval via QMessageBox
 - qasync for Qt + asyncio integration
+- 콘솔 출력 포함 (CLI와 동일)
 """
 
 import sys
@@ -17,7 +18,7 @@ import uuid
 import re
 import json
 import platform
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Optional
 from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
@@ -28,8 +29,9 @@ def setup_qt_plugin_path():
         import PySide6
         pyside_dir = os.path.dirname(PySide6.__file__)
         plugin_path = os.path.join(pyside_dir, "Qt", "plugins")
-        if os.path.exists(plugin_path):
-            os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = plugin_path
+        platform_path = os.path.join(plugin_path, "platforms")
+        if os.path.exists(platform_path):
+            os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = platform_path
             os.environ["QT_PLUGIN_PATH"] = plugin_path
     except ImportError:
         pass
@@ -109,14 +111,14 @@ MCP_SERVERS = {
         "url": "http://localhost:8001/mcp/",
         "transport": "streamable_http"
     },
-    "playwright-mcp": {
-        "url": "http://localhost:8931/mcp",
-        "transport": "streamable_http",
-    },
-    "google-calendar-mcp": {
-        "url": "http://localhost:8002/mcp/",
-        "transport": "streamable_http",
-    },
+    # "playwright-mcp": {
+    #     "url": "http://localhost:8931/mcp",
+    #     "transport": "streamable_http",
+    # },
+    # "google-calendar-mcp": {
+    #     "url": "http://localhost:8002/mcp/",
+    #     "transport": "streamable_http",
+    # },
 }
 
 if SLACK_MCP_URL:
@@ -139,41 +141,6 @@ SENSITIVE_TOOL_NAMES = {
     "update_calendar_event",
     "delete_calendar_event",
 }
-
-
-# ============================================================
-# Tool Schema Fix for Clova
-# ============================================================
-
-def _recursive_fix_properties(schema: Any):
-    if isinstance(schema, dict):
-        if schema.get("type") == "object" and "properties" not in schema:
-            schema["properties"] = {}
-        for key, value in schema.items():
-            _recursive_fix_properties(value)
-    elif isinstance(schema, list):
-        for item in schema:
-            _recursive_fix_properties(item)
-
-
-def fix_clova_tool_schema(tools):
-    fixed_tools = []
-    for tool in tools:
-        try:
-            schema = convert_to_openai_tool(tool)
-        except Exception:
-            continue
-        if "function" in schema:
-            func = schema["function"]
-            if "parameters" not in func or not func["parameters"]:
-                func["parameters"] = {"type": "object", "properties": {}, "required": []}
-            if "properties" not in func["parameters"]:
-                func["parameters"]["properties"] = {}
-            if not func["parameters"]["properties"]:
-                func["parameters"]["properties"] = {"_dummy": {"type": "string", "description": "Ignore"}}
-            _recursive_fix_properties(func["parameters"])
-        fixed_tools.append(schema)
-    return fixed_tools
 
 
 # ============================================================
@@ -344,15 +311,17 @@ async def create_agent_graph(checkpointer):
 
     print("[Init] Creating LLMs...")
     agent_llm = ChatClovaX(
-        model="HCX-005",
+        model="HCX-007",
         temperature=0.5,
-        max_tokens=4096
+        max_tokens=4096,
+        thinking={"effort": "none"}
     )
 
     analyzer_llm = ChatClovaX(
-        model="HCX-005",
+        model="HCX-007",
         temperature=0.1,
-        max_tokens=1024
+        max_tokens=1024,
+        thinking={"effort": "none"}
     )
 
     print(f"[Init] Total {len(safe_tools) + len(sensitive_tools)} tools loaded")
@@ -363,7 +332,7 @@ async def create_agent_graph(checkpointer):
         analyzer_llm=analyzer_llm,
         safe_tools=safe_tools,
         sensitive_tools=sensitive_tools,
-        tool_fixer=fix_clova_tool_schema,
+        tool_fixer=lambda tools: [convert_to_openai_tool(t) for t in tools],
         retriever=memory_system["retriever"],
         repository=memory_system["repository"],
         summarizer=memory_system["summarizer"],
@@ -571,7 +540,7 @@ class ChatWindow(QWidget):
             )
             self.append_system_message(status_text)
             return
-
+        
         if command == "/boost":
             current = await self.graph.aget_state(self.config)
             current_vals = current.values if current.values else {}
@@ -580,7 +549,7 @@ class ChatWindow(QWidget):
 
             await self.graph.aupdate_state(
                 self.config,
-                {"intimacy_level": new_level}
+                {"intimacy_level": new_level,},as_node="sensitive_tools"
             )
             self.append_system_message(f"친밀도 증가: {level} -> {new_level}")
             return
@@ -633,9 +602,11 @@ class ChatWindow(QWidget):
 
             async for chunk in self.graph.astream(current_inputs, config=self.config, stream_mode="updates"):
                 for node_name, output in chunk.items():
+                    print(f"[DEBUG] Node: {node_name}")
                     if node_name == "agent":
                         if "messages" in output and output["messages"]:
                             last_msg = output["messages"][-1]
+                            print(f"[DEBUG] Agent response: tool_calls={getattr(last_msg, 'tool_calls', None)}, content={last_msg.content[:100] if last_msg.content else 'None'}")
 
                             if hasattr(last_msg, "tool_calls") and last_msg.tool_calls:
                                 tool_names = [tc["name"] for tc in last_msg.tool_calls]
@@ -691,7 +662,7 @@ class ChatWindow(QWidget):
         return reply == QMessageBox.Yes
 
     async def on_response_finished(self, result: dict):
-        """✅ CLI와 완전히 동일한 응답 처리"""
+        """✅ CLI와 완전히 동일한 응답 처리 (콘솔 출력 포함)"""
         print("[DEBUG] Response finished")
 
         # CLI와 동일한 current state 가져오기
@@ -750,13 +721,20 @@ class ChatWindow(QWidget):
                                     {"current_emotion": new_emotion}
                                 )
                                 print(f"   감정: '{new_emotion}'")
+                            
+                            # ✅ 답변 콘솔 출력 (CLI와 동일)
+                            print(answer)
 
                         else:
                             if not msg.tool_calls:
                                 answer = msg.content
+                                # ✅ JSON 파싱 실패 시에도 출력
+                                print(f"\nAI: {answer}")
                     except (json.JSONDecodeError, Exception) as e:
                         if not msg.tool_calls:
                             answer = msg.content
+                            # ✅ 예외 시에도 출력
+                            print(f"\nAI: {answer}")
                     break
 
         if not answer:
@@ -1062,7 +1040,7 @@ class ENE(QWidget):
             self.open_chat_interface()
         elif action == set_act:
             self.open_settings()
-        if action == quit_act:
+        elif action == quit_act:
             if self.chat_window:
                 self.chat_window.close()
             if self.settings_window:
@@ -1071,7 +1049,7 @@ class ENE(QWidget):
 
 
 # ============================================================
-# Main Entry Point (CLI와 동일한 SQLite 초기화)
+# Main Entry Point (AsyncSqliteSaver + CLI와 동일)
 # ============================================================
 
 async def async_main(app, loop):
@@ -1080,6 +1058,15 @@ async def async_main(app, loop):
     print("  ENE Desktop with Clova MCP Agent v3")
     print("  PySide6 GUI + LangGraph + AsyncSqliteSaver")
     print("=" * 60 + "\n")
+
+    # aiosqlite 확인
+    try:
+        import aiosqlite
+        print("[Init] aiosqlite found ✓")
+    except ImportError:
+        print("[ERROR] aiosqlite not found.")
+        print("Please run: pip install aiosqlite")
+        return
 
     # CLI와 동일한 AsyncSqliteSaver 사용
     async with AsyncSqliteSaver.from_conn_string("persona_mcp_v3.sqlite") as checkpointer:
@@ -1091,12 +1078,14 @@ async def async_main(app, loop):
             save_last_thread_id(thread_id)
 
             config = {
+                "recursion_limit": 10,
                 "configurable": {
                     "thread_id": thread_id
                 }
             }
 
-            print(f"[Init] Session thread ID: {thread_id}\n")
+            print(f"[Init] Session thread ID: {thread_id}")
+            print(f"[Init] Database: persona_mcp_v3.sqlite (shared with CLI)\n")
 
             # ENE 위젯 생성 및 표시
             ene = ENE(graph=graph, config=config)
@@ -1106,13 +1095,17 @@ async def async_main(app, loop):
             while True:
                 await asyncio.sleep(0.1)
                 if not app.topLevelWidgets():
+                    print("[DEBUG] All windows closed. Shutting down...")
                     break
                     
         except Exception as e:
             print(f"[ERROR] Failed to initialize: {e}")
             import traceback
             traceback.print_exc()
-            return
+    
+    # async with 블록이 끝나면 자동으로 checkpointer 정리됨
+    print("[DEBUG] Database connection closed")
+    print("[DEBUG] Cleanup complete. Goodbye!")
 
 
 def main():
