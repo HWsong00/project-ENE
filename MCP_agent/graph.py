@@ -93,6 +93,11 @@ class AgentNode:
         messages = state.get("messages", [])
         system_prompt = state.get("system_prompt", "")
 
+        # [PERSONA ENFORCEMENT] 도구 결과가 있을 경우 시스템 프롬프트에 리마인더 추가
+        if messages and isinstance(messages[-1], ToolMessage):
+            reminder = "\n\n⚠️ [중요] 도구 실행 결과가 수신되었습니다. 이제 위 [Persona] 말투와 규칙을 완벽하게 유지하며, 도구 결과를 자연스럽게 녹여서 답변해 주세요."
+            system_prompt += reminder
+
         # 메시지 준비
         full_messages = []
 
