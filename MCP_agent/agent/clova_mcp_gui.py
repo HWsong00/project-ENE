@@ -18,7 +18,7 @@ import uuid
 import re
 import json
 import platform
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional
 from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
@@ -115,10 +115,10 @@ MCP_SERVERS = {
     #     "url": "http://localhost:8931/mcp",
     #     "transport": "streamable_http",
     # },
-    "google-calendar-mcp": {
-        "url": "http://localhost:8002/mcp/",
-        "transport": "streamable_http",
-    },
+    # "google-calendar-mcp": {
+    #     "url": "http://localhost:8002/mcp/",
+    #     "transport": "streamable_http",
+    # },
 }
 
 if SLACK_MCP_URL:
@@ -142,35 +142,6 @@ SENSITIVE_TOOL_NAMES = {
     "delete_calendar_event",
 }
 
-def _recursive_fix_properties(schema: Any):
-    if isinstance(schema, dict):
-        if schema.get("type") == "object" and "properties" not in schema:
-            schema["properties"] = {}
-        for key, value in schema.items():
-            _recursive_fix_properties(value)
-    elif isinstance(schema, list):
-        for item in schema:
-            _recursive_fix_properties(item)
-
-
-def fix_clova_tool_schema(tools):
-    fixed_tools = []
-    for tool in tools:
-        try:
-            schema = convert_to_openai_tool(tool)
-        except Exception:
-            continue
-        if "function" in schema:
-            func = schema["function"]
-            if "parameters" not in func or not func["parameters"]:
-                func["parameters"] = {"type": "object", "properties": {}, "required": []}
-            if "properties" not in func["parameters"]:
-                func["parameters"]["properties"] = {}
-            if not func["parameters"]["properties"]:
-                func["parameters"]["properties"] = {"_dummy": {"type": "string", "description": "Ignore"}}
-            _recursive_fix_properties(func["parameters"])
-        fixed_tools.append(schema)
-    return fixed_tools
 
 # ============================================================
 # MCP Tools Loading
@@ -182,40 +153,23 @@ async def load_mcp_tools() -> tuple[List, List]:
 
     safe_tools = []
     sensitive_tools = []
-    all_loaded_tools = []
+
     try:
         client = MultiServerMCPClient(MCP_SERVERS)
-        all_loaded_tools = await client.get_tools()
-        # all_tools = await client.get_tools()
+        all_tools = await client.get_tools()
 
-        # for t in all_tools:
-        #     name = t.name if hasattr(t, 'name') else str(t)
-        #     if name in SENSITIVE_TOOL_NAMES:
-        #         sensitive_tools.append(t)
-        #     else:
-        #         safe_tools.append(t)
+        for t in all_tools:
+            name = t.name if hasattr(t, 'name') else str(t)
+            if name in SENSITIVE_TOOL_NAMES:
+                sensitive_tools.append(t)
+            else:
+                safe_tools.append(t)
 
-        # print(f"[MCP] Loaded {len(safe_tools)} safe tools, {len(sensitive_tools)} sensitive tools")
+        print(f"[MCP] Loaded {len(safe_tools)} safe tools, {len(sensitive_tools)} sensitive tools")
 
     except Exception as e:
-        print(f"[MCP] Batch load failed, attempting individual server loads: {e}")
-        # Fallback to loading one by one
-        for name, config in MCP_SERVERS.items():
-            try:
-                print(f"[MCP] Loading tools from {name}...")
-                client = MultiServerMCPClient({name: config})
-                server_tools = await client.get_tools()
-                all_loaded_tools.extend(server_tools)
-                print(f"[MCP] ✅ Successfully loaded {len(server_tools)} tools from {name}")
-            except Exception as se:
-                print(f"[MCP] ❌ Failed to load tools from {name}: {se}")
+        print(f"[MCP] Error loading tools: {e}")
 
-    for t in all_loaded_tools:
-        name = t.name if hasattr(t, 'name') else str(t)
-        if name in SENSITIVE_TOOL_NAMES:
-            sensitive_tools.append(t)
-        else:
-            safe_tools.append(t)
     return safe_tools, sensitive_tools
 
 
@@ -285,11 +239,11 @@ def create_graph_v3(
     agent = AgentNode(
         llm=llm,
         tools=all_tools,
-        tool_fixer=fix_clova_tool_schema
+        tool_fixer=tool_fixer
     )
 
-    safe_tool_node = ToolNode(safe_tools, handle_tool_errors=True)
-    sensitive_tool_node = ToolNode(sensitive_tools, handle_tool_errors=True)
+    safe_tool_node = ToolNode(safe_tools)
+    sensitive_tool_node = ToolNode(sensitive_tools)
 
     memory_manager = MemoryManagerNode(
         window_trimmer=window_trimmer,
@@ -440,7 +394,7 @@ class ChatWindow(QWidget):
         # CLI와 동일한 초기 프로필
         self.user_profile = {
             "nickname": "",
-            "relation_type": "단짝 비서 ENE",
+            "relation_type": "친한 친구",
             "first_meet_date": datetime.now().isoformat()
         }
 
@@ -606,7 +560,7 @@ class ChatWindow(QWidget):
             save_last_thread_id(new_id)
             self.user_profile = {
                 "nickname": "", 
-                "relation_type": "단짝 비서 ENE",
+                "relation_type": "친한 친구",
                 "first_meet_date": datetime.now().isoformat()
             }
             
@@ -1146,7 +1100,6 @@ class ENE(QWidget):
             if self.settings_window:
                 self.settings_window.close()
             self.close()
-            os._exit(0)
 
 
 # ============================================================
@@ -1179,7 +1132,7 @@ async def async_main(app, loop):
             save_last_thread_id(thread_id)
 
             config = {
-                "recursion_limit": 25,
+                "recursion_limit": 10,
                 "configurable": {
                     "thread_id": thread_id
                 }
