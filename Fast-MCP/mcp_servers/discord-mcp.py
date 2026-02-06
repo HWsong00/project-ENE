@@ -52,6 +52,7 @@ async def on_ready():
     main_event_loop = asyncio.get_running_loop()
     logger.info(f"✅ Logged in as {bot.user.name}")
 
+
 async def _send_message_impl(channel_id: str, content: str) -> str:
     """Implementation of send_message that runs in the main event loop"""
     channel = await discord_client.fetch_channel(int(channel_id))

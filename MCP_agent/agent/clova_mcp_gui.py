@@ -1100,6 +1100,7 @@ class ENE(QWidget):
             if self.settings_window:
                 self.settings_window.close()
             self.close()
+            os._exit(0)
 
 
 # ============================================================
