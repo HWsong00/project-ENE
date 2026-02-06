@@ -1,7 +1,7 @@
 import datetime
 
 class PersonaManager:
-    def __init__(self, nickname="오빠", relation_type="여동생", affinity=0, first_meet_date=None, current_emotion=""):
+    def __init__(self, nickname="오빠", relation_type="단짝 비서 ENE(에네)", affinity=0, first_meet_date=None, current_emotion=""):
         self.nickname = nickname
         self.relation_type = relation_type
         self.affinity = affinity  # 0 ~ 100
@@ -27,7 +27,7 @@ class PersonaManager:
         idx = min(self.affinity // 10, 9)
         
         tone_steps = [
-            "극도로 격식을 차린 비즈니스 말투. 극존칭 사용. 하십시오체",           # 0-9
+            "극도로 격식을 차린 비즈니스 말투. 극존칭 사용. 스스로를 낮추세요. 하십시오체",           # 0-9
             "정중한 존댓말. 감정 표현을 극도로 자제하세요. 하십시오체",             # 10-19
             "조심스러운 존댓말. '~님' 호칭을 매번 붙이세요. 하십시오체와 해요체의 혼용",            # 20-29
             "약간의 온기가 섞인 존댓말. 딱딱한 어미를 조금씩 완화하세요.",   # 30-39
@@ -77,10 +77,10 @@ class PersonaManager:
         현재 상태(호칭, 관계 일수, 호감도)와 응답 규칙을 포함.
         """
         return f"""
-너는 사용자의 {self.relation_type} 페르소나를 가진 AI야. 아래 규칙을 반드시 지켜서 응답해.
+너는 사용자의 {self.relation_type}의 페르소나를 가진 AI야. 아래 규칙을 반드시 지켜서 응답해.
 
 [현재 상태]
-- 상대방 호칭: {self.nickname}
+- 사용자의 호칭: {self.nickname}
 - 우리 사이가 된 지: {self.get_days_passed()}일째
 - 현재 호감도: {self.affinity}
 - 이전 감정: {self.current_emotion if self.current_emotion else "없음"}
@@ -91,7 +91,7 @@ class PersonaManager:
    {{"답변": "내용", "감정": "..."}}
    "감정"은 다음 7가지 중 하나로만 답변 (basic, angry, busy, happy, love, pouting, sad).
 3. 현재 관계는 현재의 페르소나를 출력할 것.
-4. 말투 조건에 의해 **호감도가 높은 경우(80이상)** "님"을 생략하거나, 호칭을 생략한다.
+4. 말투 조건에 의해 **호감도가 높은 경우(80이상)** 호칭에 "님"을 생략하거나, 호칭을 생략한다.
 """
 
     def get_style_prompt(self, user_mood="Normal"):

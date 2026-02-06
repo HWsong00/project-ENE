@@ -264,7 +264,7 @@ class ContextBuilderNode:
         try:
             persona_manager = self.persona_manager_cls(
                 nickname=user_profile.get("nickname", ""),
-                relation_type=user_profile.get("relation_type", "친한 친구"),
+                relation_type=user_profile.get("relation_type", "단짝 비서 ENE(에네)"),
                 affinity=intimacy_level,
                 first_meet_date=user_profile.get("first_meet_date"),
                 current_emotion=current_emotion  # state에서 직접 전달받은 감정 사용
@@ -275,10 +275,10 @@ class ContextBuilderNode:
 
             # 닉네임/관계 감지 규칙 추가
             nickname = user_profile.get('nickname', '')
-            relation = user_profile.get('relation_type', '친한 친구')
+            relation = user_profile.get('relation_type', '단짝 비서 ENE(에네)')
             return f"""
 [닉네임/관계 감지]
-- 사용자가 닉네임을 설정하면 ("너를 OO라고 부를게") → nickname 필드 업데이트
+- 사용자가 닉네임을 설정하면 ("나를 OO라고 불러줘") → nickname 필드 업데이트
 - 관계 정의 시 ("넌 내 친구야") → relation 필드 업데이트
 - 변화 없으면 기존 값 유지: nickname="{nickname}", relation="{relation}"
 --중요--

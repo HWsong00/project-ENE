@@ -394,7 +394,7 @@ class ChatWindow(QWidget):
         # CLI와 동일한 초기 프로필
         self.user_profile = {
             "nickname": "",
-            "relation_type": "친한 친구",
+            "relation_type": "단짝 비서 ENE (에네)",
             "first_meet_date": datetime.now().isoformat()
         }
 
@@ -560,7 +560,7 @@ class ChatWindow(QWidget):
             save_last_thread_id(new_id)
             self.user_profile = {
                 "nickname": "", 
-                "relation_type": "친한 친구",
+                "relation_type": "단짝 비서 ENE (에네)",
                 "first_meet_date": datetime.now().isoformat()
             }
             
@@ -1133,7 +1133,7 @@ async def async_main(app, loop):
             save_last_thread_id(thread_id)
 
             config = {
-                "recursion_limit": 10,
+                "recursion_limit": 25,
                 "configurable": {
                     "thread_id": thread_id
                 }
