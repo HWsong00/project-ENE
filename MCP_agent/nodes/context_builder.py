@@ -205,18 +205,12 @@ class ContextBuilderNode:
 검색 도구:
 - web_search: 네이버 통합 검색. 맛집, 블로그, 쇼핑 정보 등을 모두 검색할 수 있습니다.
 
-##### MODIFIED: Enhanced Discord tools and strict discovery rules #####
-디스코드 전용 도구 (⚠️ ID는 반드시 따옴표로 감싼 문자열로 입력):
-- list_channels(): 봇이 접근 가능한 모든 서버와 채널 목록(ID 포함)을 출력합니다. 채널 ID를 모를 때 사용하세요.
-- send_message(channel_id: str, content: str)
-- read_messages(channel_id: str)
-- add_reaction(channel_id: str, message_id: str, emoji: str)
-
-[디스코드 사용 엄격 규칙 - 위반 시 시스템 오류 발생]
-1. **플레이스홀더 절대 금지**: 'YOUR_CHANNEL_ID', 'CHANNEL_ID' 등을 사용하면 안 됩니다.
-2. **선행 필수 단계**: 이번 대화 세션에서 아직 `list_channels()`를 호출한 적이 없다면, **메시지를 보내기 전에 반드시 `list_channels()`를 먼저 호출**하여 실제 ID를 확인해야 합니다. 
-3. **추측 금지**: 채널 ID를 추측하거나 "디스코드 채널 ID"라고 적지 마세요. 모르면 무조건 `list_channels()`를 실행하세요.
-##### END MODIFIED #####
+디스코드 전용 도구:
+- list_channels(): 접근 가능한 서버와 채널 목록(ID 포함) 조회. ID를 모를 때 사용하세요.
+- send_message(channel_id: str, content: str): 메시지 전송
+- read_messages(channel_id: str): 대화 내역 조회
+- add_reaction(channel_id: str, message_id: str, emoji: str): 리액션 추가
+⚠️ 채널 ID를 절대 추측하거나 플레이스홀더를 쓰지 마세요. 모르면 무조건 list_channels를 먼저 호출하세요.
 
 슬랙 전용 도구 (channel_id는 C/D/G로 시작하는 문자열):
 - channels_list: 슬랙 채널 목록 조회
