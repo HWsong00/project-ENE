@@ -180,38 +180,34 @@ bash Fast-MCP/scripts/start-slack-mcp.sh
 
 **새 터미널**을 열고:
 
+#### GUI 버전 (권장)
+PySide6 기반의 데스크톱 위젯 버전입니다. 캐릭터와 대화하고 도구를 사용할 수 있습니다.
 ```bash
-source .venv/bin/activate
-python routing/clova_mcp.py
+uv run python MCP_agent/agent/clova_mcp_gui.py
+```
+
+#### CLI 버전
+터미널에서 텍스트 기반으로 실행되는 버전입니다.
+```bash
+uv run python MCP_agent/agent/clova_mcp_v3_with_HTIL.py
 ```
 
 이 에이전트는:
-- CLOVA X (HyperCLOVA) 기반 대화
-- MCP 서버 도구 통합 (Naver Search, Discord, Slack, Playwright)
-- 페르소나/메모리 기능 지원
+- CLOVA X (HyperCLOVA HCX-007) 기반 대화
+- OpenAI (GPT-4o) 하이브리드 추론 지원 (v3_with_HTIL 전용)
+- MCP 서버 도구 통합 (Naver Search, Discord, Google Calendar, Slack)
+- Human-In-The-Loop (HITL): 민감한 도구 실행 전 사용자 승인 절차
+- 페르소나/장기 기억(ChromaDB) 기능
 
 ## 사용 예시
 
-### 대화형 AI 어시스턴트
-
+### 디스코드 채널 검색 및 메시지 전송
+디스코드 채널 ID를 모르는 경우 에이전트가 직접 검색할 수 있습니다.
 ```
-🔗 Slack MCP URL: https://abc123.ngrok-free.app/sse
-세션 ID를 입력하세요(새 세션 시작은 Enter): [Enter 입력]
-새 세션이 생성되었습니다. 세션 ID: 550e8400-e29b-41d4-a716-446655440000
-현재 세션 ID: 550e8400-e29b-41d4-a716-446655440000
-
-안녕하세요. 저는 AI 어시스턴트입니다. (종료: '종료')
-
-사용자: 안녕하세요
-AI 어시스턴트: 안녕하세요! 무엇을 도와드릴까요?
-
-사용자: 2024년 AI 트렌드를 검색해줘
-
-[도구]: web_search
-[입력]: {'query': '2024년 AI 트렌드', 'display': 20, 'start': 1, 'sort': 'sim'}
-[응답]: {'query': '2024년 AI 트렌드', 'total': 15234, 'items': [{'title': '2024년 AI 트렌드 전망', ...}]}...
-
-AI 어시스턴트: 2024년 AI 트렌드를 검색한 결과, 주요 트렌드는...
+사용자: 이 리스트를 디스코드에 올려줘
+AI: (list_channels 도구 호출) 현재 '프로젝트 테스트' 서버의 '일반 채팅(ID: 123...)' 채널을 확인했습니다. 이 채널로 보낼까요?
+사용자: 응 보내줘
+AI: (사용자 승인 팝업 -> 승인 시 메시지 전송)
 ```
 
 ### Discord 메시지 전송

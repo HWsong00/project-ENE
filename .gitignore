@@ -32,6 +32,10 @@ chroma_db/
 removed_summaries.txt
 persona_states.json
 persona/test_persistence.py
+last_session.txt
+character_preference.txt
+.env''
+**/token.json
 
 # Logs
 *.log
