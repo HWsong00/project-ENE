@@ -18,7 +18,9 @@ import uuid
 import re
 import json
 import platform
-from typing import List, Dict, Optional
+##### MODIFIED: Added Any and Dict to typing imports #####
+from typing import List, Dict, Any, Optional
+##### END MODIFIED #####
 from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
@@ -112,13 +114,13 @@ MCP_SERVERS = {
         "transport": "streamable_http"
     },
     # "playwright-mcp": {
-    #     "url": "http://localhost:8931/mcp",
+    #     "url": "http://localhost:8931/mcp/",
     #     "transport": "streamable_http",
     # },
-    # "google-calendar-mcp": {
-    #     "url": "http://localhost:8002/mcp/",
-    #     "transport": "streamable_http",
-    # },
+    "google-calendar-mcp": {
+        "url": "http://localhost:8002/mcp/",
+        "transport": "streamable_http",
+    },
 }
 
 if SLACK_MCP_URL:
@@ -144,6 +146,41 @@ SENSITIVE_TOOL_NAMES = {
 
 
 # ============================================================
+# Tool Schema Fix for Clova
+# ============================================================
+
+def _recursive_fix_properties(schema: Any):
+    if isinstance(schema, dict):
+        if schema.get("type") == "object" and "properties" not in schema:
+            schema["properties"] = {}
+        for key, value in schema.items():
+            _recursive_fix_properties(value)
+    elif isinstance(schema, list):
+        for item in schema:
+            _recursive_fix_properties(item)
+
+
+def fix_clova_tool_schema(tools):
+    fixed_tools = []
+    for tool in tools:
+        try:
+            schema = convert_to_openai_tool(tool)
+        except Exception:
+            continue
+        if "function" in schema:
+            func = schema["function"]
+            if "parameters" not in func or not func["parameters"]:
+                func["parameters"] = {"type": "object", "properties": {}, "required": []}
+            if "properties" not in func["parameters"]:
+                func["parameters"]["properties"] = {}
+            if not func["parameters"]["properties"]:
+                func["parameters"]["properties"] = {"_dummy": {"type": "string", "description": "Ignore"}}
+            _recursive_fix_properties(func["parameters"])
+        fixed_tools.append(schema)
+    return fixed_tools
+
+
+# ============================================================
 # MCP Tools Loading
 # ============================================================
 
@@ -153,23 +190,37 @@ async def load_mcp_tools() -> tuple[List, List]:
 
     safe_tools = []
     sensitive_tools = []
+    all_loaded_tools = []
+
+    print(f"[MCP] Attempting to load tools from {len(MCP_SERVERS)} servers...")
 
     try:
+        # Try loading all at once first (efficient)
         client = MultiServerMCPClient(MCP_SERVERS)
-        all_tools = await client.get_tools()
-
-        for t in all_tools:
-            name = t.name if hasattr(t, 'name') else str(t)
-            if name in SENSITIVE_TOOL_NAMES:
-                sensitive_tools.append(t)
-            else:
-                safe_tools.append(t)
-
-        print(f"[MCP] Loaded {len(safe_tools)} safe tools, {len(sensitive_tools)} sensitive tools")
-
+        all_loaded_tools = await client.get_tools()
     except Exception as e:
-        print(f"[MCP] Error loading tools: {e}")
+        print(f"[MCP] Batch load failed, attempting individual server loads: {e}")
+        # Fallback to loading one by one
+        for name, config in MCP_SERVERS.items():
+            try:
+                print(f"[MCP] Loading tools from {name}...")
+                client = MultiServerMCPClient({name: config})
+                server_tools = await client.get_tools()
+                all_loaded_tools.extend(server_tools)
+                print(f"[MCP] ✅ Successfully loaded {len(server_tools)} tools from {name}")
+            except Exception as se:
+                print(f"[MCP] ❌ Failed to load tools from {name}: {se}")
 
+    for t in all_loaded_tools:
+        name = t.name if hasattr(t, 'name') else str(t)
+        if name in SENSITIVE_TOOL_NAMES:
+            sensitive_tools.append(t)
+        else:
+            safe_tools.append(t)
+
+    print(f"[MCP] Final count: {len(safe_tools)} safe tools, {len(sensitive_tools)} sensitive tools")
+    print(f"[MCP] Safe tools: {[t.name for t in safe_tools]}")
+    print(f"[MCP] Sensitive tools: {[t.name for t in sensitive_tools]}")
     return safe_tools, sensitive_tools
 
 
@@ -242,8 +293,8 @@ def create_graph_v3(
         tool_fixer=tool_fixer
     )
 
-    safe_tool_node = ToolNode(safe_tools)
-    sensitive_tool_node = ToolNode(sensitive_tools)
+    safe_tool_node = ToolNode(safe_tools, handle_tool_errors=True)
+    sensitive_tool_node = ToolNode(sensitive_tools, handle_tool_errors=True)
 
     memory_manager = MemoryManagerNode(
         window_trimmer=window_trimmer,
@@ -332,7 +383,7 @@ async def create_agent_graph(checkpointer):
         analyzer_llm=analyzer_llm,
         safe_tools=safe_tools,
         sensitive_tools=sensitive_tools,
-        tool_fixer=lambda tools: [convert_to_openai_tool(t) for t in tools],
+        tool_fixer=fix_clova_tool_schema,
         retriever=memory_system["retriever"],
         repository=memory_system["repository"],
         summarizer=memory_system["summarizer"],
@@ -634,9 +685,6 @@ class ChatWindow(QWidget):
                                         break
                                     else:
                                         print("[HITL] User approved tool execution")
-
-            if should_break_execution:
-                break
 
             current_state = await self.graph.aget_state(self.config)
             if not current_state.next:
@@ -1058,6 +1106,17 @@ class ENE(QWidget):
         self.chat_window.activateWindow()
         self.chat_window.input_field.setFocus()
 
+    def closeEvent(self, event):
+        """Main widget closed - shut down the app (OS-agnostic)"""
+        print("[DEBUG] ENE Widget closed. Quitting application...")
+        if self.chat_window:
+            self.chat_window.close()
+        if self.settings_window:
+            self.settings_window.close()
+        # This signals the Qt loop to finish
+        QApplication.instance().quit()
+        event.accept()
+
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             self.is_dragging = True
@@ -1132,7 +1191,7 @@ async def async_main(app, loop):
             save_last_thread_id(thread_id)
 
             config = {
-                "recursion_limit": 10,
+                "recursion_limit": 50,
                 "configurable": {
                     "thread_id": thread_id
                 }
@@ -1147,11 +1206,15 @@ async def async_main(app, loop):
 
             # 앱 종료까지 실행
             while True:
-                await asyncio.sleep(0.1)
-                if not app.topLevelWidgets():
-                    print("[DEBUG] All windows closed. Shutting down...")
+                await asyncio.sleep(0.5)
+                # 모든 윈도우가 닫혔거나 숨겨졌는지 확인
+                visible_widgets = [w for w in app.topLevelWidgets() if w.isVisible()]
+                if not visible_widgets:
+                    print("[DEBUG] No visible windows. Shutting down...")
                     break
                     
+        except asyncio.CancelledError:
+            print("[DEBUG] Task cancelled. Cleaning up...")
         except Exception as e:
             print(f"[ERROR] Failed to initialize: {e}")
             import traceback
@@ -1159,20 +1222,29 @@ async def async_main(app, loop):
     
     # async with 블록이 끝나면 자동으로 checkpointer 정리됨
     print("[DEBUG] Database connection closed")
-    print("[DEBUG] Cleanup complete. Goodbye!")
 
 
 def main():
     """Main application entry point"""
     app = QApplication.instance() or QApplication(sys.argv)
-    app.setQuitOnLastWindowClosed(False)
+    app.setQuitOnLastWindowClosed(False) # 창이 닫혀도 명시적 종료 전까지는 프로세스 유지
     app.setApplicationName("ENE Desktop with Clova Agent")
 
     loop = QEventLoop(app)
     asyncio.set_event_loop(loop)
 
-    with loop:
-        loop.run_until_complete(async_main(app, loop))
+    try:
+        with loop:
+            loop.run_until_complete(async_main(app, loop))
+    except (RuntimeError, asyncio.CancelledError):
+        # qasync에서 종료 시 발생할 수 있는 런타임 에러 무시
+        pass
+    except Exception as e:
+        print(f"[ERROR] Unexpected error during exit: {e}")
+    finally:
+        print("[DEBUG] Cleanup complete. Goodbye!")
+        # Force terminate to ensure the Dock icon disappears on Mac
+        os._exit(0)
 
 
 if __name__ == "__main__":

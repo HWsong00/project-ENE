@@ -203,16 +203,20 @@ class ContextBuilderNode:
 [MCP 도구]
 
 검색 도구:
-- web_search: 일반 웹 검색
-- naver_blog_search: 블로그 검색
-- naver_shopping_search: 쇼핑/제품 검색
-- naver_place_search: 맛집/장소/핫플 검색
+- web_search: 네이버 통합 검색. 맛집, 블로그, 쇼핑 정보 등을 모두 검색할 수 있습니다.
 
+##### MODIFIED: Enhanced Discord tools and strict discovery rules #####
+디스코드 전용 도구 (⚠️ ID는 반드시 따옴표로 감싼 문자열로 입력):
+- list_channels(): 봇이 접근 가능한 모든 서버와 채널 목록(ID 포함)을 출력합니다. 채널 ID를 모를 때 사용하세요.
+- send_message(channel_id: str, content: str)
+- read_messages(channel_id: str)
+- add_reaction(channel_id: str, message_id: str, emoji: str)
 
-디스코드 전용 도구 (channel_id는 숫자):
-- send_message(channel_id: int, content: str)
-- read_messages(channel_id: int)
-- add_reaction(channel_id: int, message_id: int, emoji: str)
+[디스코드 사용 엄격 규칙 - 위반 시 시스템 오류 발생]
+1. **플레이스홀더 절대 금지**: 'YOUR_CHANNEL_ID', 'CHANNEL_ID' 등을 사용하면 안 됩니다.
+2. **선행 필수 단계**: 이번 대화 세션에서 아직 `list_channels()`를 호출한 적이 없다면, **메시지를 보내기 전에 반드시 `list_channels()`를 먼저 호출**하여 실제 ID를 확인해야 합니다. 
+3. **추측 금지**: 채널 ID를 추측하거나 "디스코드 채널 ID"라고 적지 마세요. 모르면 무조건 `list_channels()`를 실행하세요.
+##### END MODIFIED #####
 
 슬랙 전용 도구 (channel_id는 C/D/G로 시작하는 문자열):
 - channels_list: 슬랙 채널 목록 조회
@@ -223,13 +227,14 @@ class ContextBuilderNode:
 [사용 규칙]
 
 1. **행동 우선**: tool call 없이 "했다/완료" 표현 금지. 미실행 시 "~해드릴까요?"로 답변
-2. **요청한 것만 실행**: 사용자가 명시적으로 요청한 도구만 사용하세요. 사용자가 "디스코드에 보내줘"라고 말하지 않았다면 send_message를 호출하지 마세요. 사용자가 "슬랙에 보내줘"라고 말하지 않았다면 conversations_add_message를 호출하지 마세요.
-3. **검색 먼저**: 정보 전달/전송 요청 시, 반드시 검색 도구로 정보를 수집한 뒤 전송하세요. 검색 없이 전송하지 마세요.
-4. **디스코드 ≠ 슬랙**: "디스코드"라고 하면 send_message 사용. channels_list는 슬랙 전용이므로 디스코드에 사용 금지.
-5. **반복 호출 금지**: 같은 도구를 유사한 파라미터로 2회 이상 연속 호출하지 마세요. 결과가 오면 바로 정리해서 답변하세요.
-6. **말투 유지**: 도구 사용 결과를 전달할 때도 반드시 위 [Persona]의 말투를 유지하세요. 도구 호출 전후로 말투가 바뀌면 안 됩니다.
+2. **제한된 도구 사용**: 오직 위에 나열된 도구 이름만 사용하세요. 존재하지 않는 도구 이름(예: naver_place_search, google_search 등)을 임의로 만들어 호출하면 오류가 발생합니다.
+3. **요청한 것만 실행**: 사용자가 명시적으로 요청한 도구만 사용하세요. 사용자가 "디스코드에 보내줘"라고 말하지 않았다면 send_message를 호출하지 마세요. 사용자가 "슬랙에 보내줘"라고 말하지 않았다면 conversations_add_message를 호출하지 마세요.
+4. **검색 먼저**: 정보 전달/전송 요청 시, 반드시 검색 도구로 정보를 수집한 뒤 전송하세요. 검색 없이 전송하지 마세요.
+5. **디스코드 ≠ 슬랙**: "디스코드"라고 하면 send_message 사용. channels_list는 슬랙 전용이므로 디스코드에 사용 금지.
+6. **반복 호출 금지**: 같은 도구를 유사한 파라미터로 2회 이상 연속 호출하지 마세요. 결과가 오면 바로 정리해서 답변하세요.
+7. **말투 유지**: 도구 사용 결과를 전달할 때도 반드시 위 [Persona]의 말투를 유지하세요. 도구 호출 전후로 말투가 바뀌면 안 됩니다.
 
-**도구가 필요하면 반드시 function call을 생성하세요.**"""
+**도구가 필요하면 반드시 제공된 도구 목록 내에서 function call을 생성하세요.**"""
         sections.append(tool_prompt)
 
         # 4. 검색된 기억 주입

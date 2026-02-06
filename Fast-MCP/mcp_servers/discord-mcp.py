@@ -52,6 +52,38 @@ async def on_ready():
     main_event_loop = asyncio.get_running_loop()
     logger.info(f"✅ Logged in as {bot.user.name}")
 
+##### ADDED: list_channels tool for channel discovery #####
+async def _list_channels_impl() -> str:
+    """Implementation of list_channels that runs in the main event loop"""
+    if not discord_client:
+        return "Discord client not ready"
+    
+    result = ["Accessible Channels:"]
+    for guild in discord_client.guilds:
+        result.append(f"\nServer: {guild.name} (ID: {guild.id})")
+        for channel in guild.text_channels:
+            result.append(f"  - #{channel.name} (ID: {channel.id})")
+    
+    return "\n".join(result) if len(result) > 1 else "No accessible channels found. Make sure the bot is invited to a server."
+
+
+@app.tool()
+async def list_channels() -> str:
+    """List all Discord channels the bot has access to
+
+    Returns:
+        A list of servers and their channel names/IDs
+    """
+    if not discord_client or not main_event_loop:
+        raise RuntimeError("Discord client not ready")
+
+    future = asyncio.run_coroutine_threadsafe(
+        _list_channels_impl(),
+        main_event_loop
+    )
+    return future.result(timeout=30)
+##### END ADDED #####
+
 async def _send_message_impl(channel_id: str, content: str) -> str:
     """Implementation of send_message that runs in the main event loop"""
     channel = await discord_client.fetch_channel(int(channel_id))
