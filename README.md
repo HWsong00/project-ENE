@@ -290,26 +290,46 @@ AI 어시스턴트: 사용 가능한 Slack 채널은 다음과 같습니다: gen
 
 ```
 .
-├── routing/                     # 메인 에이전트 모듈
-│   ├── clova_mcp.py             # CLOVA + MCP 통합 에이전트 (메인)
-│   ├── routing.py               # GPT-4o 기반 라우팅 에이전트
-│   ├── persona_logic.py         # 페르소나 로직
-│   └── tools/                   # LangChain 도구
-│       ├── wikipedia_tools.py
-│       ├── slack_tools.py
-│       ├── discord_tools.py
-│       └── calendar_tools.py
-├── Fast-MCP/                    # MCP 서버 모듈
+├── MCP_agent/                      # 메인 에이전트 모듈 (리팩토링 완료)
+│   ├── graph.py                    # 표준 ReAct 패턴 LangGraph
+│   ├── agent/                      # 에이전트 구현
+│   │   ├── clova_mcp_gui.py        # PySide6 GUI 버전 (권장)
+│   │   ├── clova_mcp_new.py        # 최신 CLI 버전
+│   │   ├── clova_mcp_v3.py         # v3 + Analyzer 통합
+│   │   ├── clova_mcp_v3_with_HTIL.py  # v3 + Hybrid HITL
+│   │   └── persona_logic.py        # 페르소나 로직
+│   ├── memory/                     # 메모리 모듈
+│   │   ├── chroma_adapters.py      # ChromaDB 어댑터
+│   │   ├── clova_adapters.py       # Clova 어댑터
+│   │   └── interfaces.py           # 메모리 인터페이스
+│   ├── nodes/                      # LangGraph 노드
+│   │   ├── analyzer.py             # 감정/호감도 분석
+│   │   ├── context_builder.py      # 컨텍스트 빌더
+│   │   └── memory_manager.py       # 메모리 매니저
+│   ├── tools/                      # LangChain 도구
+│   │   ├── wikipedia_tools.py
+│   │   ├── slack_tools.py
+│   │   ├── discord_tools.py
+│   │   └── calendar_tools.py
+│   └── utils/                      # 유틸리티
+│       ├── clovastudio_executor.py
+│       ├── completion_executor.py
+│       ├── google_calendar_oauth.py
+│       ├── google_calendar_service.py
+│       └── summary_executor.py
+├── Fast-MCP/                       # MCP 서버 모듈
 │   ├── mcp_servers/
-│   │   ├── naver_search.py      # 네이버 검색 MCP
-│   │   └── discord-mcp.py       # Discord MCP
+│   │   ├── naver_search.py         # 네이버 검색 MCP
+│   │   ├── discord-mcp.py          # Discord MCP
+│   │   └── google_calendar_mcp.py  # Google Calendar MCP
 │   └── scripts/
-│       └── start-slack-mcp.sh   # MCP 서버 통합 실행
-├── persona/                     # 페르소나 챗봇 모듈
-│   ├── persona.py
-│   └── main.py
-├── *_executor.py                # CLOVA API 실행기
-└── requirements.txt
+│       ├── start-slack-mcp.sh      # MCP 서버 통합 실행
+│       ├── setup-nodejs.sh         # Node.js 설치 (Ubuntu)
+│       └── setup-ngrok.sh          # ngrok 설치 (Ubuntu)
+├── .env.example                    # 환경변수 템플릿
+├── pyproject.toml                  # Python 프로젝트 설정 (uv)
+├── requirements.txt                # pip 의존성
+└── uv.lock                         # uv 락 파일
 ```
 
 ## 트러블슈팅
@@ -349,11 +369,14 @@ ps aux | grep npx
 # 포트별 연결 테스트
 curl http://localhost:8000/mcp/  # Naver Search MCP
 curl http://localhost:8001/mcp/  # Discord MCP
-curl http://localhost:8931       # Playwright MCP
+curl http://localhost:8002/mcp/  # Google Calendar MCP
 curl http://localhost:3001       # Slack MCP
 
 # 포트 사용 확인
-netstat -tulpn | grep -E '8000|8001|8931|3001'
+# macOS:
+lsof -i -P | grep -E '8000|8001|8002|3001'
+# Linux:
+netstat -tulpn | grep -E '8000|8001|8002|3001'
 ```
 
 **서버 재시작**:
@@ -361,7 +384,6 @@ netstat -tulpn | grep -E '8000|8001|8931|3001'
 # 기존 프로세스 종료
 pkill -f "python.*mcp"
 pkill -f "npx.*slack-mcp"
-pkill -f "npx.*playwright"
 pkill ngrok
 
 # 서버 재시작
@@ -379,7 +401,7 @@ rm Fast-MCP/scripts/checkpoint.db
 touch Fast-MCP/scripts/checkpoint.db
 
 # 클라이언트 재실행
-uv run src/client.py
+python MCP_agent/Fast-MCP/src/client.py
 ```
 
 **근본 해결**:
