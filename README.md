@@ -4,33 +4,48 @@ Multi-server MCP (Model Context Protocol) 기반 AI 어시스턴트 시스템
 
 ## 프로젝트 개요
 
-Fast-MCP는 여러 MCP 서버를 통합하여 네이버 검색, Discord, Slack, 웹 브라우징 기능을 제공하는 LangGraph 기반 대화형 AI 어시스턴트입니다.
+Fast-MCP는 여러 MCP 서버를 통합하여 네이버 검색, Discord, Slack, Google Calendar 기능을 제공하는 LangGraph 기반 대화형 AI 어시스턴트입니다.
 
 ### 주요 기능
 
 - **Naver Search MCP**: 네이버 검색 API를 통한 웹 검색
 - **Discord MCP**: Discord 채널에 메시지 전송, 읽기, 리액션 추가
 - **Slack MCP**: Slack 채널 메시지 관리
-- **Playwright MCP**: 웹 페이지 자동화 및 스크래핑
+- **Google Calendar MCP**: Google Calendar 일정 조회 및 관리
 - **대화 기록 관리**: 세션 기반 대화 히스토리 저장
 
 ## 시스템 요구사항
 
 - **Python**: 3.12 이상
-- **Node.js**: 20.x LTS
+- **Node.js**: 20.x LTS 이상
 - **ngrok**: 외부 접근용 터널링 (Slack MCP SSE 전송)
-- **OS**: Linux/Ubuntu 환경 권장
+- **OS**: macOS / Linux
 
 ## 초기 설정
 
 ### 1. Node.js 설치
 
-#### 방법 1: 자동 설치 스크립트
+#### 방법 1: 자동 설치 스크립트 (Ubuntu 전용)
 ```bash
+# Ubuntu/Linux 환경에서만 사용 가능
 sudo bash Fast-MCP/scripts/setup-nodejs.sh
 ```
+**주의**: 이 스크립트는 `apt-get`을 사용하므로 Ubuntu/Debian 계열에서만 작동합니다.
 
 #### 방법 2: 수동 설치
+
+**macOS (Homebrew 사용)**:
+```bash
+# Homebrew로 Node.js 설치
+brew install node
+
+# 설치 확인
+node --version
+npm --version
+npx --version
+```
+
+**Ubuntu/Linux**:
 ```bash
 # NodeSource repository 추가 (Node.js 20.x LTS)
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo bash -
@@ -50,15 +65,31 @@ npx --version
 1. https://dashboard.ngrok.com/signup 에서 무료 계정 생성
 2. https://dashboard.ngrok.com/get-started/your-authtoken 에서 authtoken 복사
 
-#### 방법 1: 자동 설치 (authtoken 수동 입력 필요)
+#### 방법 1: 자동 설치 (Ubuntu 전용)
 ```bash
+# Ubuntu/Linux 환경에서만 사용 가능
 # 먼저 setup-ngrok.sh 파일에서 authtoken을 본인의 토큰으로 변경
 # Line 29: ngrok config add-authtoken YOUR_TOKEN_HERE
 
 sudo bash Fast-MCP/scripts/setup-ngrok.sh
 ```
+**주의**: 이 스크립트는 `apt`를 사용하므로 Ubuntu/Debian 계열에서만 작동합니다.
 
 #### 방법 2: 수동 설치
+
+**macOS (Homebrew 사용)**:
+```bash
+# Homebrew로 ngrok 설치
+brew install ngrok
+
+# authtoken 설정 (YOUR_TOKEN_HERE를 실제 토큰으로 변경)
+ngrok config add-authtoken YOUR_TOKEN_HERE
+
+# 설치 확인
+ngrok version
+```
+
+**Ubuntu/Linux**:
 ```bash
 # ngrok 설치
 curl -sSL https://ngrok-agent.s3.amazonaws.com/ngrok.asc \
@@ -77,15 +108,19 @@ ngrok version
 ### 3. Python 환경 설정
 
 ```bash
-# 프로젝트 루트로 이동
-cd /data/ephemeral/pro-nlp-finalproject-nlp-05
+# 저장소 클론 및 이동
+git clone https://github.com/<your-org>/pro-nlp-finalproject-nlp-05.git
+cd pro-nlp-finalproject-nlp-05
 
-# uv를 사용한 가상환경 설정
+# uv를 사용한 가상환경 설정 및 의존성 설치
 uv venv
 source .venv/bin/activate
 
-# 의존성 설치
-uv pip install -r Fast-MCP/requirements.txt
+# 의존성 설치 (pyproject.toml + uv.lock 기반, 권장)
+uv sync
+
+# 또는 requirements.txt 사용
+uv pip install -r requirements.txt
 ```
 
 ### 4. 환경변수 설정
@@ -95,6 +130,12 @@ uv pip install -r Fast-MCP/requirements.txt
 ```bash
 # Clova Studio API (HCX-005 모델용)
 CLOVA_STUDIO_API_KEY=your_clova_api_key_here
+CLOVASTUDIO_API_KEY=your_clova_api_key_here
+NCP_CLOVASTUDIO_API_KEY=your_clova_api_key_here
+NCP_CLOVASTUDIO_REQUEST_ID=your_request_id_here
+
+# OpenAI API (선택 사항)
+OPENAI_API_KEY=your_openai_api_key_here
 
 # Naver Search API
 NAVER_CLIENT_ID=your_naver_client_id
@@ -110,7 +151,12 @@ SLACK_MCP_XOXB_TOKEN=xoxb-your-slack-bot-token
 
 # ngrok URL (start-slack-mcp.sh 실행 시 자동 설정됨)
 SLACK_MCP_URL=https://xxx.ngrok-free.app/sse
+
+# Google Calendar API (OAuth 자격증명 JSON)
+GOOGLE_CREDENTIALS_JSON='{"installed":{"client_id":"...","project_id":"...","auth_uri":"...","token_uri":"...","auth_provider_x509_cert_url":"...","client_secret":"...","redirect_uris":["..."]}}'
 ```
+
+`.env.example` 파일을 참고하여 작성할 수 있습니다.
 
 #### API 키 발급 방법
 
@@ -173,7 +219,7 @@ bash Fast-MCP/scripts/start-slack-mcp.sh
 **실행되는 서버:**
 - **Naver Search MCP**: http://localhost:8000/mcp/
 - **Discord MCP**: http://localhost:8001/mcp/
-- **Playwright MCP**: http://localhost:8931
+- **Google Calendar MCP**: http://localhost:8002/mcp/
 - **Slack MCP Server**: http://localhost:3001 (ngrok 필요)
 
 ### 2. CLOVA MCP 에이전트 실행
@@ -182,13 +228,15 @@ bash Fast-MCP/scripts/start-slack-mcp.sh
 
 ```bash
 source .venv/bin/activate
-python routing/clova_mcp.py
+
+python MCP_agent/agent/clova_mcp_gui.py
 ```
 
 이 에이전트는:
 - CLOVA X (HyperCLOVA) 기반 대화
-- MCP 서버 도구 통합 (Naver Search, Discord, Slack, Playwright)
+- MCP 서버 도구 통합 (Naver Search, Discord, Slack, Google Calendar)
 - 페르소나/메모리 기능 지원
+- 감정 분석 및 호감도 관리
 
 ## 사용 예시
 
@@ -242,26 +290,46 @@ AI 어시스턴트: 사용 가능한 Slack 채널은 다음과 같습니다: gen
 
 ```
 .
-├── routing/                     # 메인 에이전트 모듈
-│   ├── clova_mcp.py             # CLOVA + MCP 통합 에이전트 (메인)
-│   ├── routing.py               # GPT-4o 기반 라우팅 에이전트
-│   ├── persona_logic.py         # 페르소나 로직
-│   └── tools/                   # LangChain 도구
-│       ├── wikipedia_tools.py
-│       ├── slack_tools.py
-│       ├── discord_tools.py
-│       └── calendar_tools.py
-├── Fast-MCP/                    # MCP 서버 모듈
+├── MCP_agent/                      # 메인 에이전트 모듈 (리팩토링 완료)
+│   ├── graph.py                    # 표준 ReAct 패턴 LangGraph
+│   ├── agent/                      # 에이전트 구현
+│   │   ├── clova_mcp_gui.py        # PySide6 GUI 버전 (권장)
+│   │   ├── clova_mcp_new.py        # 최신 CLI 버전
+│   │   ├── clova_mcp_v3.py         # v3 + Analyzer 통합
+│   │   ├── clova_mcp_v3_with_HTIL.py  # v3 + Hybrid HITL
+│   │   └── persona_logic.py        # 페르소나 로직
+│   ├── memory/                     # 메모리 모듈
+│   │   ├── chroma_adapters.py      # ChromaDB 어댑터
+│   │   ├── clova_adapters.py       # Clova 어댑터
+│   │   └── interfaces.py           # 메모리 인터페이스
+│   ├── nodes/                      # LangGraph 노드
+│   │   ├── analyzer.py             # 감정/호감도 분석
+│   │   ├── context_builder.py      # 컨텍스트 빌더
+│   │   └── memory_manager.py       # 메모리 매니저
+│   ├── tools/                      # LangChain 도구
+│   │   ├── wikipedia_tools.py
+│   │   ├── slack_tools.py
+│   │   ├── discord_tools.py
+│   │   └── calendar_tools.py
+│   └── utils/                      # 유틸리티
+│       ├── clovastudio_executor.py
+│       ├── completion_executor.py
+│       ├── google_calendar_oauth.py
+│       ├── google_calendar_service.py
+│       └── summary_executor.py
+├── Fast-MCP/                       # MCP 서버 모듈
 │   ├── mcp_servers/
-│   │   ├── naver_search.py      # 네이버 검색 MCP
-│   │   └── discord-mcp.py       # Discord MCP
+│   │   ├── naver_search.py         # 네이버 검색 MCP
+│   │   ├── discord-mcp.py          # Discord MCP
+│   │   └── google_calendar_mcp.py  # Google Calendar MCP
 │   └── scripts/
-│       └── start-slack-mcp.sh   # MCP 서버 통합 실행
-├── persona/                     # 페르소나 챗봇 모듈
-│   ├── persona.py
-│   └── main.py
-├── *_executor.py                # CLOVA API 실행기
-└── requirements.txt
+│       ├── start-slack-mcp.sh      # MCP 서버 통합 실행
+│       ├── setup-nodejs.sh         # Node.js 설치 (Ubuntu)
+│       └── setup-ngrok.sh          # ngrok 설치 (Ubuntu)
+├── .env.example                    # 환경변수 템플릿
+├── pyproject.toml                  # Python 프로젝트 설정 (uv)
+├── requirements.txt                # pip 의존성
+└── uv.lock                         # uv 락 파일
 ```
 
 ## 트러블슈팅
@@ -301,11 +369,14 @@ ps aux | grep npx
 # 포트별 연결 테스트
 curl http://localhost:8000/mcp/  # Naver Search MCP
 curl http://localhost:8001/mcp/  # Discord MCP
-curl http://localhost:8931       # Playwright MCP
+curl http://localhost:8002/mcp/  # Google Calendar MCP
 curl http://localhost:3001       # Slack MCP
 
 # 포트 사용 확인
-netstat -tulpn | grep -E '8000|8001|8931|3001'
+# macOS:
+lsof -i -P | grep -E '8000|8001|8002|3001'
+# Linux:
+netstat -tulpn | grep -E '8000|8001|8002|3001'
 ```
 
 **서버 재시작**:
@@ -313,7 +384,6 @@ netstat -tulpn | grep -E '8000|8001|8931|3001'
 # 기존 프로세스 종료
 pkill -f "python.*mcp"
 pkill -f "npx.*slack-mcp"
-pkill -f "npx.*playwright"
 pkill ngrok
 
 # 서버 재시작
@@ -331,7 +401,7 @@ rm Fast-MCP/scripts/checkpoint.db
 touch Fast-MCP/scripts/checkpoint.db
 
 # 클라이언트 재실행
-uv run src/client.py
+python MCP_agent/Fast-MCP/src/client.py
 ```
 
 **근본 해결**:
@@ -373,10 +443,6 @@ uv run src/client.py
 ### 대화 기록 저장
 - SQLite 기반 checkpoint 사용 시 세션 ID로 이전 대화 복원 가능
 - MemorySaver 사용 시 프로그램 재시작 시 대화 기록 소실
-
-## 라이선스
-
-이 프로젝트는 교육 목적으로 제작되었습니다.
 
 ## 참고 자료
 
