@@ -28,7 +28,7 @@ Fast-MCP는 여러 MCP 서버를 통합하여 네이버 검색, Discord, Slack, 
 #### 방법 1: 자동 설치 스크립트 (Ubuntu 전용)
 ```bash
 # Ubuntu/Linux 환경에서만 사용 가능
-sudo bash Fast-MCP/scripts/setup-nodejs.sh
+sudo bash MCP_agent/Fast-MCP/scripts/setup-nodejs.sh
 ```
 **주의**: 이 스크립트는 `apt-get`을 사용하므로 Ubuntu/Debian 계열에서만 작동합니다.
 
@@ -71,7 +71,7 @@ npx --version
 # 먼저 setup-ngrok.sh 파일에서 authtoken을 본인의 토큰으로 변경
 # Line 29: ngrok config add-authtoken YOUR_TOKEN_HERE
 
-sudo bash Fast-MCP/scripts/setup-ngrok.sh
+sudo bash MCP_agent/Fast-MCP/scripts/setup-ngrok.sh
 ```
 **주의**: 이 스크립트는 `apt`를 사용하므로 Ubuntu/Debian 계열에서만 작동합니다.
 
@@ -213,7 +213,7 @@ GOOGLE_CREDENTIALS_JSON='{"installed":{"client_id":"...","project_id":"...","aut
 
 ```bash
 # 프로젝트 루트에서 실행
-bash Fast-MCP/scripts/start-slack-mcp.sh
+bash MCP_agent/Fast-MCP/scripts/start-slack-mcp.sh
 ```
 
 **실행되는 서버:**
@@ -290,46 +290,39 @@ AI 어시스턴트: 사용 가능한 Slack 채널은 다음과 같습니다: gen
 
 ```
 .
-├── MCP_agent/                      # 메인 에이전트 모듈 (리팩토링 완료)
-│   ├── graph.py                    # 표준 ReAct 패턴 LangGraph
-│   ├── agent/                      # 에이전트 구현
-│   │   ├── clova_mcp_gui.py        # PySide6 GUI 버전 (권장)
-│   │   ├── clova_mcp_new.py        # 최신 CLI 버전
-│   │   ├── clova_mcp_v3.py         # v3 + Analyzer 통합
-│   │   ├── clova_mcp_v3_with_HTIL.py  # v3 + Hybrid HITL
-│   │   └── persona_logic.py        # 페르소나 로직
-│   ├── memory/                     # 메모리 모듈
-│   │   ├── chroma_adapters.py      # ChromaDB 어댑터
-│   │   ├── clova_adapters.py       # Clova 어댑터
-│   │   └── interfaces.py           # 메모리 인터페이스
-│   ├── nodes/                      # LangGraph 노드
-│   │   ├── analyzer.py             # 감정/호감도 분석
-│   │   ├── context_builder.py      # 컨텍스트 빌더
-│   │   └── memory_manager.py       # 메모리 매니저
-│   ├── tools/                      # LangChain 도구
-│   │   ├── wikipedia_tools.py
-│   │   ├── slack_tools.py
-│   │   ├── discord_tools.py
-│   │   └── calendar_tools.py
-│   └── utils/                      # 유틸리티
-│       ├── clovastudio_executor.py
-│       ├── completion_executor.py
-│       ├── google_calendar_oauth.py
-│       ├── google_calendar_service.py
-│       └── summary_executor.py
-├── Fast-MCP/                       # MCP 서버 모듈
-│   ├── mcp_servers/
-│   │   ├── naver_search.py         # 네이버 검색 MCP
-│   │   ├── discord-mcp.py          # Discord MCP
-│   │   └── google_calendar_mcp.py  # Google Calendar MCP
-│   └── scripts/
-│       ├── start-slack-mcp.sh      # MCP 서버 통합 실행
-│       ├── setup-nodejs.sh         # Node.js 설치 (Ubuntu)
-│       └── setup-ngrok.sh          # ngrok 설치 (Ubuntu)
-├── .env.example                    # 환경변수 템플릿
-├── pyproject.toml                  # Python 프로젝트 설정 (uv)
-├── requirements.txt                # pip 의존성
-└── uv.lock                         # uv 락 파일
+├── MCP_agent/                          # 메인 에이전트 모듈
+│   ├── graph.py                        # 표준 ReAct 패턴 LangGraph
+│   ├── agent/                          # 에이전트 구현
+│   │   ├── clova_mcp_gui.py            # PySide6 GUI 버전 (메인)
+│   │   ├── persona_logic.py            # 페르소나 로직
+│   │   └── assets/                     # 캐릭터 이미지
+│   ├── memory/                         # 메모리 모듈
+│   │   ├── chroma_adapters.py          # ChromaDB 어댑터
+│   │   ├── clova_adapters.py           # Clova 어댑터
+│   │   └── interfaces.py              # 메모리 인터페이스
+│   ├── nodes/                          # LangGraph 노드
+│   │   ├── analyzer.py                 # 감정/호감도 분석
+│   │   ├── context_builder.py          # 컨텍스트 빌더
+│   │   └── memory_manager.py           # 메모리 매니저
+│   ├── utils/                          # 유틸리티 모듈
+│   │   ├── google_calendar_service.py  # Google Calendar 서비스
+│   │   ├── sliding_window_executor.py  # Sliding Window 실행기
+│   │   └── summary_executor.py         # 요약 실행기
+│   └── Fast-MCP/                       # MCP 서버 모듈
+│       ├── mcp_servers/
+│       │   ├── naver_mcp.py            # 네이버 검색 MCP
+│       │   ├── discord-mcp.py          # Discord MCP
+│       │   └── google_calendar_mcp.py  # Google Calendar MCP
+│       ├── scripts/
+│       │   ├── start-slack-mcp.sh      # MCP 서버 통합 실행
+│       │   ├── setup-nodejs.sh         # Node.js 설치 (Ubuntu)
+│       │   └── setup-ngrok.sh          # ngrok 설치 (Ubuntu)
+│       └── src/
+│           └── client.py               # MCP 클라이언트
+├── .env.example                        # 환경변수 템플릿
+├── pyproject.toml                      # Python 프로젝트 설정 (uv)
+├── requirements.txt                    # pip 의존성
+└── uv.lock                             # uv 락 파일
 ```
 
 ## 트러블슈팅
@@ -387,7 +380,7 @@ pkill -f "npx.*slack-mcp"
 pkill ngrok
 
 # 서버 재시작
-bash Fast-MCP/scripts/start-slack-mcp.sh
+bash MCP_agent/Fast-MCP/scripts/start-slack-mcp.sh
 ```
 
 ### SQLite Pickle 에러
@@ -397,8 +390,8 @@ bash Fast-MCP/scripts/start-slack-mcp.sh
 **임시 해결**:
 ```bash
 # checkpoint.db 파일 삭제 및 재생성
-rm Fast-MCP/scripts/checkpoint.db
-touch Fast-MCP/scripts/checkpoint.db
+rm MCP_agent/Fast-MCP/scripts/checkpoint.db
+touch MCP_agent/Fast-MCP/scripts/checkpoint.db
 
 # 클라이언트 재실행
 python MCP_agent/Fast-MCP/src/client.py
