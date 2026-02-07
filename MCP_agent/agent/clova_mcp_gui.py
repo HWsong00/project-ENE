@@ -409,7 +409,7 @@ class ChatWindow(QWidget):
         layout.addWidget(self.chat_history)
 
         self.input_field = QLineEdit()
-        self.input_field.setPlaceholderText("메시지 입력 (명령어: /status, /boost, /reset, /tools, /quit)")
+        self.input_field.setPlaceholderText("메시지 입력 (명령어: /tools, /quit)")
         self.input_field.returnPressed.connect(self.on_send_clicked)
         layout.addWidget(self.input_field)
 
@@ -425,13 +425,13 @@ class ChatWindow(QWidget):
         try:
             current = await self.graph.aget_state(self.config)
             if not current or not current.values:
-                print("[DEBUG] No previous session found")
+                print("No previous session found")
                 return
 
             messages = current.values.get("messages", [])
             
             if not messages:
-                print("[DEBUG] No messages in session")
+                print("No messages in session")
                 return
 
             html_content = ""
@@ -457,7 +457,7 @@ class ChatWindow(QWidget):
             self.chat_history.verticalScrollBar().setValue(
                 self.chat_history.verticalScrollBar().maximum()
             )
-            print(f"[DEBUG] Chat history loaded from SQLite: {len(messages)} messages")
+            # print(f"[DEBUG] Chat history loaded from SQLite: {len(messages)} messages")
         except Exception as e:
             print(f"[ERROR] Failed to load history from SQLite: {e}")
             import traceback
@@ -483,7 +483,7 @@ class ChatWindow(QWidget):
 
     async def send_message(self, msg: str):
         """메시지 전송 및 응답 처리"""
-        print(f"[DEBUG] Sending message: {msg}")
+        # print(f"[DEBUG] Sending message: {msg}")
 
         # CLI와 동일한 명령어 처리
         if msg.startswith("/"):
@@ -602,11 +602,11 @@ class ChatWindow(QWidget):
 
             async for chunk in self.graph.astream(current_inputs, config=self.config, stream_mode="updates"):
                 for node_name, output in chunk.items():
-                    print(f"[DEBUG] Node: {node_name}")
+                    # print(f"[DEBUG] Node: {node_name}")
                     if node_name == "agent":
                         if "messages" in output and output["messages"]:
                             last_msg = output["messages"][-1]
-                            print(f"[DEBUG] Agent response: tool_calls={getattr(last_msg, 'tool_calls', None)}, content={last_msg.content[:100] if last_msg.content else 'None'}")
+                            # print(f"[DEBUG] Agent response: tool_calls={getattr(last_msg, 'tool_calls', None)}, content={last_msg.content[:100] if last_msg.content else 'None'}")
 
                             if hasattr(last_msg, "tool_calls") and last_msg.tool_calls:
                                 tool_names = [tc["name"] for tc in last_msg.tool_calls]
@@ -663,7 +663,7 @@ class ChatWindow(QWidget):
 
     async def on_response_finished(self, result: dict):
         """✅ CLI와 완전히 동일한 응답 처리 (콘솔 출력 포함)"""
-        print("[DEBUG] Response finished")
+        # print("[DEBUG] Response finished")
 
         # CLI와 동일한 current state 가져오기
         current = await self.graph.aget_state(self.config)
@@ -825,7 +825,7 @@ class SetWindow(QWidget):
         selected_char = self.char_combo.currentData()
 
         if selected_char != self.owner.current_character:
-            print(f"[DEBUG] Character change: {self.owner.current_character} -> {selected_char}")
+            # print(f"[DEBUG] Character change: {self.owner.current_character} -> {selected_char}")
             self.owner.current_character = selected_char
             self.owner.load_assets()
             self.owner.save_character_preference()
@@ -1013,10 +1013,10 @@ class ENE(QWidget):
                 if self.repeat_count < 3:
                     # 3번 미만으로 돌았으면 다시 처음부터
                     self.current_frame = 0
-                    print(f"[DEBUG] {target} 반복 중... ({self.repeat_count}/3)")
+                    # print(f"[DEBUG] {target} 반복 중... ({self.repeat_count}/3)")
                 else:
                     # 3번 다 돌았으면 basic으로 복귀
-                    print(f"[DEBUG] {target} 3회 반복 완료. basic으로 돌아갑니다.")
+                    # print(f"[DEBUG] {target} 3회 반복 완료. basic으로 돌아갑니다.")
                     self.start_emotion_animation("basic")
 
 
@@ -1024,7 +1024,7 @@ class ENE(QWidget):
 
     def stop_animation(self):
         if self.is_animating:
-            print("[DEBUG] Animation stopped, returning to idle")
+            # print("[DEBUG] Animation stopped, returning to idle")
             self.animation_timer.stop()
             self.is_animating = False
             self.current_frame = 0
@@ -1150,7 +1150,7 @@ async def async_main(app, loop):
             while True:
                 await asyncio.sleep(0.1)
                 if not app.topLevelWidgets():
-                    print("[DEBUG] All windows closed. Shutting down...")
+                    # print("[DEBUG] All windows closed. Shutting down...")
                     break
                     
         except Exception as e:
@@ -1159,8 +1159,8 @@ async def async_main(app, loop):
             traceback.print_exc()
     
     # async with 블록이 끝나면 자동으로 checkpointer 정리됨
-    print("[DEBUG] Database connection closed")
-    print("[DEBUG] Cleanup complete. Goodbye!")
+    # print("[DEBUG] Database connection closed")
+    # print("[DEBUG] Cleanup complete. Goodbye!")
 
 
 def main():
