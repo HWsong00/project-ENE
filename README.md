@@ -1,18 +1,23 @@
 <div align="center">
 <img width="1000" height="241" alt="image" src="https://github.com/user-attachments/assets/27868b91-d615-4309-b6db-5b3e7eed82ef" />
-</div>
 
-# 내 모니터 위의 단짝 비서, ENE
-💡웹/앱 서비스의, 형태가 없는 에이전트가 아닌 감정을 교류할 수 있는 플로팅 캐릭터가 나만의 비서가 된다!
+
+# 👫 내 모니터 위의 단짝 비서, ENE
+### 💡웹/앱 서비스의, 형태가 없는 에이전트가 아닌 감정을 교류할 수 있는 플로팅 캐릭터가 나만의 비서가 된다면?
+|<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/f345ab36-a52d-4623-9a31-09667dc414e8" />|<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/c127dcab-c20b-4e18-8ab8-7228977e4f67" />|<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/2b39f43f-6c7e-4704-939c-94d804323edd" /> |<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/d94c18d9-4b38-434a-9735-a16417b828ab" />  |
+| :---: | :---: | :---: | :---: |
+<br>
+</div>  
+
 
 ## 개인 PC 환경에 최적화된 나만의 AI 비서이자 친구, ENE!
-### 개인 PC 환경 최적화
+### 💻 개인 PC 환경 최적화
 - Tool Call 구조로 설계되어 Google Calendar, Slack, Discord, Web Search 등 
 MCP 기반 외부 API를 활용할 수 있습니다.
 - Router가 도구 필요성을 판단하며, Safe / Sensitive Tool을 구분하여 실행합니다.
 - 멀티홉 동작이 가능합니다.
 
-### 우리만의 기억
+### 🧠 우리만의 기억
 - 단기 기억: SQLite + Sliding Window
 - 요약: ClovaStudio Summary API (HCX-003)
 - 장기 기억: bge-m3 Embedding + ChromaDB (RAG)
@@ -20,13 +25,20 @@ MCP 기반 외부 API를 활용할 수 있습니다.
 대화가 임계 토큰을 초과하면 요약 후 벡터화되어 장기 기억으로 저장됩니다.
 
 필요 시 Agent가 RAG 검색을 통해 과거 맥락을 불러옵니다.
+<div align="center">
+<img width="2874" height="1402" alt="image" src="https://github.com/user-attachments/assets/6b17c7a9-8261-497f-8d77-46b63567de49" />
+</div>
 
-### AI 비서이자 친구
+
+
+### 👐🏻 AI 비서이자 친구
 - ENE는 고정된 캐릭터가 아닌, 사용자와의 상호작용을 통해 관계가 변화합니다.
 - 친밀도와 시간 흐름을 기반으로 동적으로 프롬프트가 조정되며, 10단계 호감도 구조를 통해 말투와 반응 스타일이 진화합니다.
 - 사용자가 보낸 메시지에 대해 실시간으로 감정을 분석하고 행동으로 표현합니다.
 <div align="center">
 <img width="2852" height="470" alt="image" src="https://github.com/user-attachments/assets/c8cba32b-9084-4920-8df5-3513404d9b41" />
+
+<img width="2714" height="1551" alt="image" src="https://github.com/user-attachments/assets/dea3f7ae-5782-4f65-9072-36b75e5b2ac8" />
 </div>
 
 
