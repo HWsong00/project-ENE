@@ -3,7 +3,7 @@
 
 
 # 👫 내 모니터 위의 단짝 비서, ENE
-### 💡웹/앱 서비스의, 형태가 없는 에이전트가 아닌 감정을 교류할 수 있는 플로팅 캐릭터가 나만의 비서가 된다면?
+### 💡 형태가 없는 에이전트가 아닌 감정을 교류할 수 있는 플로팅 캐릭터가 나만의 비서가 된다면?
 |<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/f345ab36-a52d-4623-9a31-09667dc414e8" />|<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/c127dcab-c20b-4e18-8ab8-7228977e4f67" />|<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/2b39f43f-6c7e-4704-939c-94d804323edd" /> |<img width="200" height="200" alt="image" src="https://github.com/user-attachments/assets/d94c18d9-4b38-434a-9735-a16417b828ab" />  |
 | :---: | :---: | :---: | :---: |
 <br>
