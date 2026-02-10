@@ -1,10 +1,34 @@
-# Fast-MCP Project
+<div align="center">
+<img width="1000" height="241" alt="image" src="https://github.com/user-attachments/assets/27868b91-d615-4309-b6db-5b3e7eed82ef" />
+</div>
 
-Multi-server MCP (Model Context Protocol) 기반 AI 어시스턴트 시스템
+# 내 모니터 위의 단짝 비서, ENE
+💡웹/앱 서비스의, 형태가 없는 에이전트가 아닌 감정을 교류할 수 있는 플로팅 캐릭터가 나만의 비서가 된다!
 
-## 프로젝트 개요
+## 개인 PC 환경에 최적화된 나만의 AI 비서이자 친구, ENE!
+### 개인 PC 환경 최적화
+- Tool Call 구조로 설계되어 Google Calendar, Slack, Discord, Web Search 등 
+MCP 기반 외부 API를 활용할 수 있습니다.
+- Router가 도구 필요성을 판단하며, Safe / Sensitive Tool을 구분하여 실행합니다.
+- 멀티홉 동작이 가능합니다.
 
-Fast-MCP는 여러 MCP 서버를 통합하여 네이버 검색, Discord, Slack, Google Calendar 기능을 제공하는 LangGraph 기반 대화형 AI 어시스턴트입니다.
+### 우리만의 기억
+- 단기 기억: SQLite + Sliding Window
+- 요약: ClovaStudio Summary API (HCX-003)
+- 장기 기억: bge-m3 Embedding + ChromaDB (RAG)
+
+대화가 임계 토큰을 초과하면 요약 후 벡터화되어 장기 기억으로 저장됩니다.
+
+필요 시 Agent가 RAG 검색을 통해 과거 맥락을 불러옵니다.
+
+### AI 비서이자 친구
+- ENE는 고정된 캐릭터가 아닌, 사용자와의 상호작용을 통해 관계가 변화합니다.
+- 친밀도와 시간 흐름을 기반으로 동적으로 프롬프트가 조정되며, 10단계 호감도 구조를 통해 말투와 반응 스타일이 진화합니다.
+- 사용자가 보낸 메시지에 대해 실시간으로 감정을 분석하고 행동으로 표현합니다.
+<div align="center">
+<img width="2852" height="470" alt="image" src="https://github.com/user-attachments/assets/c8cba32b-9084-4920-8df5-3513404d9b41" />
+</div>
+
 
 ### 주요 기능
 
@@ -13,6 +37,12 @@ Fast-MCP는 여러 MCP 서버를 통합하여 네이버 검색, Discord, Slack, 
 - **Slack MCP**: Slack 채널 메시지 관리
 - **Google Calendar MCP**: Google Calendar 일정 조회 및 관리
 - **대화 기록 관리**: 세션 기반 대화 히스토리 저장
+- **호감도 기반 페르소나 동적 변화**
+
+# 시스템 아키텍처
+<div align="center">
+<img width="1000" height="1158" alt="image" src="https://github.com/user-attachments/assets/8bd7b35c-fbc6-48bd-b84b-841f6f3c0a49" />
+</div>
 
 ## 시스템 요구사항
 
@@ -20,6 +50,7 @@ Fast-MCP는 여러 MCP 서버를 통합하여 네이버 검색, Discord, Slack, 
 - **Node.js**: 20.x LTS 이상
 - **ngrok**: 외부 접근용 터널링 (Slack MCP SSE 전송)
 - **OS**: macOS / Linux
+
 
 ## 초기 설정
 
@@ -306,6 +337,7 @@ AI 어시스턴트: 사용 가능한 Slack 채널은 다음과 같습니다: gen
 │   │   └── memory_manager.py           # 메모리 매니저
 │   ├── utils/                          # 유틸리티 모듈
 │   │   ├── google_calendar_service.py  # Google Calendar 서비스
+│   │   ├── google_calendar_oauth.py    # Google OAuth 
 │   │   ├── sliding_window_executor.py  # Sliding Window 실행기
 │   │   └── summary_executor.py         # 요약 실행기
 │   └── Fast-MCP/                       # MCP 서버 모듈
